@@ -62,10 +62,6 @@ const extraQuestionsByCategory = {
   "Cyber / IT":[{id:"cyberTransactions",title:"Digital trail",prompt:"List transaction IDs, platforms, timestamps, URLs, device/account access details, and evidence you still have. Do not paste passwords or OTPs."},{id:"cyberReports",title:"Reporting and account protection",prompt:"Was the incident reported to the bank/platform/cybercrime portal/police? Note report numbers and actions taken."}],
   "Other / Not sure":[{id:"otherDocuments",title:"Relevant records",prompt:"What paperwork, messages, notices, or official records relate to the issue?"},{id:"otherUrgency",title:"Urgency or immediate concern",prompt:"Is there any urgent deadline, ongoing harm, or immediate action you are concerned about?"}]
 };
-const progressionStorageKey = "nyayaai-case-progression-v1";
-function loadProgressionDraft(){
-  try { return JSON.parse(localStorage.getItem(progressionStorageKey) || "{}"); } catch { return {}; }
-}
 function tasksFromReport(report){
   const lines = String(report || "").split(/\n/).map(line=>line.trim());
   const candidates = lines.filter(line=>/^[-*]\s+(?:\[\s*\]|\[x\])?/.test(line) || /^\d+[.)]\s+/.test(line));
@@ -160,16 +156,20 @@ function App() {
   const [error,setError] = useState("");
   const [history,setHistory] = useState([]);
   const [mobileNav,setMobileNav] = useState(false);
-  const savedProgress = loadProgressionDraft();
-  const [progressTitle,setProgressTitle] = useState(savedProgress.title || "");
-  const [progressCategory,setProgressCategory] = useState(savedProgress.category || "Criminal");
-  const [progressJurisdiction,setProgressJurisdiction] = useState(savedProgress.jurisdiction || "Karnataka");
-  const [progressFacts,setProgressFacts] = useState(savedProgress.facts || "");
-  const [progressAnswers,setProgressAnswers] = useState(savedProgress.answers || {});
-  const [hearingNotes,setHearingNotes] = useState(savedProgress.hearingNotes || "");
-  const [hearingUpdates,setHearingUpdates] = useState(savedProgress.hearingUpdates || []);
-  const [progressTasks,setProgressTasks] = useState(savedProgress.tasks || []);
-  const [progressReport,setProgressReport] = useState(savedProgress.report || "");
+  const [progressCases,setProgressCases] = useState([]);
+  const [progressCaseId,setProgressCaseId] = useState("");
+  const [progressLoadedCaseId,setProgressLoadedCaseId] = useState("");
+  const [progressLoading,setProgressLoading] = useState(false);
+  const [progressSaveStatus,setProgressSaveStatus] = useState("Select a case to begin.");
+  const [progressTitle,setProgressTitle] = useState("");
+  const [progressCategory,setProgressCategory] = useState("Criminal");
+  const [progressJurisdiction,setProgressJurisdiction] = useState("Karnataka");
+  const [progressFacts,setProgressFacts] = useState("");
+  const [progressAnswers,setProgressAnswers] = useState({});
+  const [hearingNotes,setHearingNotes] = useState("");
+  const [hearingUpdates,setHearingUpdates] = useState([]);
+  const [progressTasks,setProgressTasks] = useState([]);
+  const [progressReport,setProgressReport] = useState("");
   const [progressBusy,setProgressBusy] = useState(false);
   const [progressError,setProgressError] = useState("");
   const [listening,setListening] = useState(false);
@@ -179,9 +179,57 @@ function App() {
   const progressionFacts = [progressFacts, ...activeQuestionnaire.filter(q=>(progressAnswers[q.id]||"").trim()).map(q=>`${q.title}: ${progressAnswers[q.id]}`)].filter(Boolean).join("\n\n");
 
   React.useEffect(()=>{
-    const draft={title:progressTitle,category:progressCategory,jurisdiction:progressJurisdiction,facts:progressFacts,answers:progressAnswers,hearingNotes,hearingUpdates,tasks:progressTasks,report:progressReport};
-    try { localStorage.setItem(progressionStorageKey,JSON.stringify(draft)); } catch { /* storage may be unavailable or full */ }
-  },[progressTitle,progressCategory,progressJurisdiction,progressFacts,progressAnswers,hearingNotes,hearingUpdates,progressTasks,progressReport]);
+    if(!orgContext?.id || page!=="progression") return;
+    let cancelled=false;
+    (async()=>{
+      setProgressLoading(true); setProgressError(""); setProgressSaveStatus("Loading your cases…");
+      const {data,error:caseError}=await supabase.from("cases").select("id,case_title,case_type,jurisdiction,summary,status,clients(display_name)").eq("organization_id",orgContext.id).order("created_at",{ascending:false});
+      if(cancelled)return;
+      if(caseError){setProgressError(caseError.message);setProgressSaveStatus("Could not load cases.");setProgressLoading(false);return;}
+      const rows=(data||[]).filter(c=>c.status!=="archived"); setProgressCases(rows);
+      if(!rows.length){setProgressCaseId("");setProgressLoadedCaseId("");setProgressSaveStatus("Create a case first in Cases.");setProgressLoading(false);return;}
+      if(!rows.some(c=>c.id===progressCaseId)) setProgressCaseId(rows[0].id);
+      setProgressLoading(false);
+    })();
+    return ()=>{cancelled=true;};
+  },[orgContext?.id,page]);
+
+
+  React.useEffect(()=>{
+    if(!progressCaseId || !orgContext?.id || page!=="progression") return;
+    let cancelled=false;
+    (async()=>{
+      setProgressLoadedCaseId("");setProgressLoading(true);setProgressSaveStatus("Loading saved case progression…");setProgressError("");setHearingNotes("");setProgressReport("");
+      const [profileRes,updatesRes,tasksRes]=await Promise.all([
+        supabase.from("case_progression_profiles").select("title,category,jurisdiction,initial_summary,questionnaire,updated_at").eq("case_id",progressCaseId).eq("organization_id",orgContext.id).maybeSingle(),
+        supabase.from("case_hearing_updates").select("id,hearing_notes,ai_summary,created_at").eq("case_id",progressCaseId).eq("organization_id",orgContext.id).order("created_at",{ascending:false}),
+        supabase.from("case_progression_tasks").select("id,hearing_update_id,task_text,completed,created_at").eq("case_id",progressCaseId).eq("organization_id",orgContext.id).order("created_at",{ascending:false})
+      ]);
+      if(cancelled)return;
+      const loadError=profileRes.error||updatesRes.error||tasksRes.error;
+      if(loadError){setProgressError(loadError.message);setProgressSaveStatus("Could not load saved progression.");setProgressLoading(false);return;}
+      const selected=progressCases.find(c=>c.id===progressCaseId);
+      const profile=profileRes.data||{};
+      setProgressTitle(profile.title||selected?.case_title||"");setProgressCategory(profile.category||selected?.case_type||"Criminal");setProgressJurisdiction(profile.jurisdiction||selected?.jurisdiction||"Karnataka");setProgressFacts(profile.initial_summary||selected?.summary||"");setProgressAnswers(profile.questionnaire||{});
+      const updates=(updatesRes.data||[]).map(u=>({id:u.id,date:u.created_at,notes:u.hearing_notes,summary:u.ai_summary}));setHearingUpdates(updates);
+      setProgressTasks((tasksRes.data||[]).map(t=>({id:t.id,hearingUpdateId:t.hearing_update_id,text:t.task_text,done:t.completed,createdAt:t.created_at})));
+      setProgressReport(updates[0]?.summary||"");setProgressLoadedCaseId(progressCaseId);setProgressSaveStatus("Saved to Supabase · Autosave ready");setProgressLoading(false);
+    })();
+    return ()=>{cancelled=true;};
+  },[progressCaseId,orgContext?.id,page,progressCases]);
+
+
+  React.useEffect(()=>{
+    if(!progressCaseId || progressLoadedCaseId!==progressCaseId || progressLoading || page!=="progression") return;
+    setProgressSaveStatus("Saving…");
+    const timer=setTimeout(async()=>{
+      const payload={case_id:progressCaseId,organization_id:orgContext.id,title:progressTitle,category:progressCategory,jurisdiction:progressJurisdiction,initial_summary:progressFacts,questionnaire:progressAnswers,updated_by:authSession.user.id};
+      const {error:saveError}=await supabase.from("case_progression_profiles").upsert(payload,{onConflict:"case_id"});
+      setProgressSaveStatus(saveError?`Save failed: ${saveError.message}`:"Saved to Supabase · Autosave complete");
+      if(saveError)setProgressError(saveError.message);
+    },700);
+    return ()=>clearTimeout(timer);
+  },[progressCaseId,progressLoadedCaseId,progressLoading,page,progressTitle,progressCategory,progressJurisdiction,progressFacts,progressAnswers,orgContext?.id,authSession?.user?.id]);
 
   const runHearingFollowup = async () => {
     setProgressError("");
@@ -195,9 +243,18 @@ TODAY’S HEARING UPDATE:
 ${hearingNotes}`})});
       const raw=await res.text(); let data; try{data=raw?JSON.parse(raw):{};}catch{throw new Error(`Server returned an unreadable response (HTTP ${res.status}). ${raw.slice(0,180)}`);}
       if(!res.ok)throw new Error(data.error||`Hearing follow-up failed (HTTP ${res.status}).`);
-      const now=new Date().toISOString();
-      const update={id:`hearing-${Date.now()}`,date:now,notes:hearingNotes,summary:data.answer};
-      setHearingUpdates(prev=>[update,...prev]); setProgressReport(data.answer); setProgressTasks(tasksFromReport(data.answer)); setHearingNotes("");
+      const {data:storedUpdate,error:storeUpdateError}=await supabase.from("case_hearing_updates").insert({case_id:progressCaseId,organization_id:orgContext.id,hearing_notes:hearingNotes,ai_summary:data.answer,created_by:authSession.user.id}).select("id,hearing_notes,ai_summary,created_at").single();
+      if(storeUpdateError) throw new Error(`AI analysis completed, but the hearing record could not be saved: ${storeUpdateError.message}`);
+      const extractedTasks=tasksFromReport(data.answer);
+      let storedTasks=[];
+      if(extractedTasks.length){
+        const taskPayload=extractedTasks.map(t=>({case_id:progressCaseId,organization_id:orgContext.id,hearing_update_id:storedUpdate.id,task_text:t.text,completed:false,created_by:authSession.user.id}));
+        const {data:taskRows,error:taskInsertError}=await supabase.from("case_progression_tasks").insert(taskPayload).select("id,hearing_update_id,task_text,completed,created_at");
+        if(taskInsertError) throw new Error(`Hearing update saved, but checklist tasks failed to save: ${taskInsertError.message}`);
+        storedTasks=taskRows||[];
+      }
+      const update={id:storedUpdate.id,date:storedUpdate.created_at,notes:storedUpdate.hearing_notes,summary:storedUpdate.ai_summary};
+      setHearingUpdates(prev=>[update,...prev]); setProgressReport(data.answer); setProgressTasks(prev=>[...storedTasks.map(t=>({id:t.id,hearingUpdateId:t.hearing_update_id,text:t.task_text,done:t.completed,createdAt:t.created_at})),...prev]); setHearingNotes(""); setProgressSaveStatus("Hearing update and analysis saved to Supabase");
     }catch(err){setProgressError(err.message||"Could not analyse the hearing update.");}
     finally{setProgressBusy(false);}
   };
@@ -211,7 +268,7 @@ ${hearingNotes}`})});
     recognition.onend=()=>setListening(false); recognition.start(); setListening(true); window.__nyayaRecognition=recognition;
   };
   const stopDictation=()=>{window.__nyayaRecognition?.stop();setListening(false);};
-  const resetProgression=()=>{if(!window.confirm("Clear this case progression draft from this browser? This cannot be undone."))return;setProgressTitle("");setProgressCategory("Criminal");setProgressJurisdiction("Karnataka");setProgressFacts("");setProgressAnswers({});setHearingNotes("");setHearingUpdates([]);setProgressTasks([]);setProgressReport("");try{localStorage.removeItem(progressionStorageKey);}catch{};};
+  const resetProgression=async()=>{if(!progressCaseId||!window.confirm("Reset the questionnaire answers and case summary for this case? Hearing history and action tasks will be kept."))return;const selected=progressCases.find(c=>c.id===progressCaseId);setProgressTitle(selected?.case_title||progressTitle);setProgressCategory(selected?.case_type||"Criminal");setProgressJurisdiction(selected?.jurisdiction||"Karnataka");setProgressFacts("");setProgressAnswers({});setHearingNotes("");setProgressSaveStatus("Resetting questionnaire…");const {error:upsertError}=await supabase.from("case_progression_profiles").upsert({case_id:progressCaseId,organization_id:orgContext.id,title:selected?.case_title||progressTitle,category:selected?.case_type||"Criminal",jurisdiction:selected?.jurisdiction||"Karnataka",initial_summary:"",questionnaire:{},updated_by:authSession.user.id},{onConflict:"case_id"});if(upsertError){setProgressError(upsertError.message);setProgressSaveStatus("Reset save failed.");}else setProgressSaveStatus("Questionnaire reset · hearing history and tasks retained");};
 
   const analyse = async () => {
     setError(""); setAnswer("");
@@ -304,16 +361,17 @@ ${hearingNotes}`})});
       </div>}
 
       {page==="progression"&&<div className="content subpage progression-page">
-  <div className="eyebrow"><ClipboardCheck size={14}/> CASE MANAGEMENT WORKSPACE</div><h1>Move your case <em>forward.</em></h1><p className="welcome-copy">Pick up where you left off. Keep facts, hearing updates, tasks and next-step research together. Your draft is saved in this browser.</p>
-  <div className="progression-toolbar"><div className="saved-indicator"><Save size={15}/> Autosaved locally</div><button className="progress-reset" onClick={resetProgression}><RotateCcw size={14}/> Clear draft</button></div>
-  <div className="progression-case-card"><div className="progression-case-head"><div><span className="section-kicker">CASE PROFILE</span><h2>{progressTitle.trim()||"Untitled case"}</h2><p>Case profile and questionnaire progress</p></div><div className="progress-ring" style={{"--progress":`${questionnairePct}%`}}><b>{questionnairePct}%</b><small>complete</small></div></div>
-    <div className="progression-profile-grid"><label className="field"><span>CASE / MATTER NAME</span><input value={progressTitle} onChange={e=>setProgressTitle(e.target.value)} placeholder="e.g. Property possession matter"/></label><label className="field"><span>CASE CATEGORY</span><select value={progressCategory} onChange={e=>{setProgressCategory(e.target.value);}}>{Object.keys(incidentCatalog).map(c=><option key={c}>{c}</option>)}</select></label><label className="field"><span>JURISDICTION</span><select value={progressJurisdiction} onChange={e=>setProgressJurisdiction(e.target.value)}>{["Karnataka","Maharashtra","Delhi","Tamil Nadu","Telangana","Kerala","Uttar Pradesh","West Bengal","Other / Not sure"].map(x=><option key={x}>{x}</option>)}</select></label></div>
-    <label className="field progression-field"><span>INITIAL CASE SUMMARY <small>OPTIONAL</small></span><textarea value={progressFacts} onChange={e=>setProgressFacts(e.target.value)} rows={3} placeholder="Briefly describe the case to carry into follow-up analysis..."/></label>
+  <div className="eyebrow"><ClipboardCheck size={14}/> CASE MANAGEMENT WORKSPACE</div><h1>Move your case <em>forward.</em></h1><p className="welcome-copy">Select a saved case to continue its questionnaire, record hearings and keep next-step plans together in Supabase. Questionnaire answers autosave; hearing notes are saved when analysed.</p>
+  <div className="progression-toolbar"><div className="saved-indicator"><Save size={15}/> {progressSaveStatus}</div><button className="progress-reset" onClick={resetProgression} disabled={!progressCaseId||progressLoading}><RotateCcw size={14}/> Reset questionnaire</button></div>
+  <div className="progression-case-card"><label className="field"><span>SELECT EXISTING CASE</span><select value={progressCaseId} disabled={progressLoading||progressCases.length===0} onChange={e=>{setProgressCaseId(e.target.value);setProgressLoadedCaseId("");}}><option value="">{progressCases.length?"Choose a case…":"No cases available — create one in Cases first"}</option>{progressCases.map(c=><option key={c.id} value={c.id}>{c.case_title}{c.case_number?` · ${c.case_number}`:""}{c.clients?.display_name?` — ${c.clients.display_name}`:""}</option>)}</select></label>{progressLoading&&<div className="cc-notice">Loading saved case information…</div>}{progressCaseId&&progressLoadedCaseId===progressCaseId&&<div className="saved-indicator"><Save size={14}/> Case progression loaded from database</div>}<div className="progression-case-head"><div><span className="section-kicker">CASE PROFILE</span><h2>{progressTitle.trim()||"Untitled case"}</h2><p>Case profile and questionnaire progress</p></div><div className="progress-ring" style={{"--progress":`${questionnairePct}%`}}><b>{questionnairePct}%</b><small>complete</small></div></div>
+    <div className="progression-profile-grid"><label className="field"><span>CASE / MATTER NAME</span><input disabled={!progressCaseId||progressLoading} value={progressTitle} onChange={e=>setProgressTitle(e.target.value)} placeholder="e.g. Property possession matter"/></label><label className="field"><span>CASE CATEGORY</span><select disabled={!progressCaseId||progressLoading} value={progressCategory} onChange={e=>{setProgressCategory(e.target.value);}}>{Object.keys(incidentCatalog).map(c=><option key={c}>{c}</option>)}</select></label><label className="field"><span>JURISDICTION</span><select disabled={!progressCaseId||progressLoading} value={progressJurisdiction} onChange={e=>setProgressJurisdiction(e.target.value)}>{["Karnataka","Maharashtra","Delhi","Tamil Nadu","Telangana","Kerala","Uttar Pradesh","West Bengal","Other / Not sure"].map(x=><option key={x}>{x}</option>)}</select></label></div>
+    <label className="field progression-field"><span>INITIAL CASE SUMMARY <small>OPTIONAL</small></span><textarea disabled={!progressCaseId||progressLoading} value={progressFacts} onChange={e=>setProgressFacts(e.target.value)} rows={3} placeholder="Briefly describe the case to carry into follow-up analysis..."/></label>
   </div>
-  <section className="progression-section"><div className="progression-section-head"><div><span className="section-kicker">STEP 01 · CONTINUE INTAKE</span><h2>Case questionnaire</h2><p>Only answer what you know. Unanswered items can be completed later.</p></div><div className="progress-mini"><b>{answeredCount}/{activeQuestionnaire.length}</b><span>answered</span></div></div><div className="progress-bar"><span style={{width:`${questionnairePct}%`}}/></div><div className="question-grid">{activeQuestionnaire.map((q,i)=><label className={`question-card ${progressAnswers[q.id]?.trim()?"answered":""}`} key={q.id}><div className="question-card-top"><span className="question-index">{String(i+1).padStart(2,"0")}</span>{progressAnswers[q.id]?.trim()&&<CheckCircle2 size={16} className="question-check"/>}</div><b>{q.title}</b><small>{q.prompt}</small><textarea rows={3} value={progressAnswers[q.id]||""} onChange={e=>setProgressAnswers(prev=>({...prev,[q.id]:e.target.value}))} placeholder="Your answer (optional)"/></label>)}</div></section>
-  <section className="progression-section hearing-section"><div className="progression-section-head"><div><span className="section-kicker">STEP 02 · HEARING UPDATE</span><h2>What happened in court today?</h2><p>Dictate or type what you heard. Review your notes before sending them for AI analysis.</p></div></div><div className="hearing-input-card"><div className="voice-helper"><div className={`voice-icon ${listening?"active":""}`}><Mic size={22}/></div><div><b>{listening?"Listening… speak naturally":"Record a hearing update"}</b><small>Voice dictation uses your browser's speech recognition. Support varies by browser and device.</small></div><button className={`voice-button ${listening?"recording":""}`} onClick={listening?stopDictation:startDictation}>{listening?<><MicOff size={16}/> Stop dictation</>:<><Mic size={16}/> Start voice input</>}</button></div><textarea className="hearing-notes" rows={6} value={hearingNotes} onChange={e=>setHearingNotes(e.target.value)} placeholder="Example: The judge asked the respondent to file objections. Our counsel requested time to review the documents. The next date was given, but I need to confirm the exact date from the order sheet…"/><div className="hearing-actions"><span className="privacy-note"><ShieldCheck size={15}/> Avoid recording other people's private conversations without permission. Confirm transcription before analysis.</span><button className="analyse-button" onClick={runHearingFollowup} disabled={progressBusy}>{progressBusy?<><span className="spinner"/> Analysing update…</>:<>Analyse hearing & recommend next steps <Wand2 size={16}/></>}</button></div>{progressError&&<div className="error-box"><AlertTriangle size={16}/>{progressError}</div>}</div></section>
-  {progressReport&&<section className="progression-section"><div className="progression-section-head"><div><span className="section-kicker">STEP 03 · NEXT-STEP PLAN</span><h2>Recommended actions & materials</h2><p>AI suggestions based on your case notes and hearing update. Verify deadlines and directions against the official order.</p></div></div><article className="markdown-report progression-report"><ReactMarkdown remarkPlugins={[remarkGfm]}>{formatLegalReport(progressReport)}</ReactMarkdown></article>{progressTasks.length>0&&<div className="task-board"><div className="task-board-head"><ListChecks size={18}/><h3>Action checklist</h3><span>{progressTasks.filter(t=>t.done).length}/{progressTasks.length} done</span></div>{progressTasks.map(task=><label key={task.id} className={`task-row ${task.done?"done":""}`}><input type="checkbox" checked={task.done} onChange={e=>setProgressTasks(prev=>prev.map(t=>t.id===task.id?{...t,done:e.target.checked}:t))}/><span>{task.text}</span></label>)}</div>}</section>}
-  {hearingUpdates.length>0&&<section className="progression-section timeline-section"><div className="progression-section-head"><div><span className="section-kicker">CASE MEMORY · LOCAL TO THIS BROWSER</span><h2>Hearing timeline</h2></div></div><div className="timeline-list">{hearingUpdates.map(update=><article className="timeline-item" key={update.id}><div className="timeline-dot"/><div className="timeline-content"><div className="timeline-date"><CalendarDays size={14}/>{new Date(update.date).toLocaleString()}</div><b>Hearing update</b><p>{update.notes}</p><details><summary>View AI next-step analysis</summary><article className="markdown-report"><ReactMarkdown remarkPlugins={[remarkGfm]}>{formatLegalReport(update.summary)}</ReactMarkdown></article></details></div></article>)}</div></section>}
+  {!progressCaseId&&<div className="cc-notice">To use Case Progression, create a case first under <b>Cases</b>, then select it here. Your progression records will be saved against that case.</div>}
+  <section className="progression-section"><div className="progression-section-head"><div><span className="section-kicker">STEP 01 · CONTINUE INTAKE</span><h2>Case questionnaire</h2><p>Only answer what you know. Unanswered items can be completed later.</p></div><div className="progress-mini"><b>{answeredCount}/{activeQuestionnaire.length}</b><span>answered</span></div></div><div className="progress-bar"><span style={{width:`${questionnairePct}%`}}/></div><div className="question-grid">{activeQuestionnaire.map((q,i)=><label className={`question-card ${progressAnswers[q.id]?.trim()?"answered":""}`} key={q.id}><div className="question-card-top"><span className="question-index">{String(i+1).padStart(2,"0")}</span>{progressAnswers[q.id]?.trim()&&<CheckCircle2 size={16} className="question-check"/>}</div><b>{q.title}</b><small>{q.prompt}</small><textarea rows={3} disabled={!progressCaseId||progressLoading} value={progressAnswers[q.id]||""} onChange={e=>setProgressAnswers(prev=>({...prev,[q.id]:e.target.value}))} placeholder="Your answer (optional)"/></label>)}</div></section>
+  <section className="progression-section hearing-section"><div className="progression-section-head"><div><span className="section-kicker">STEP 02 · HEARING UPDATE</span><h2>What happened in court today?</h2><p>Dictate or type what you heard. Review your notes before sending them for AI analysis.</p></div></div><div className="hearing-input-card"><div className="voice-helper"><div className={`voice-icon ${listening?"active":""}`}><Mic size={22}/></div><div><b>{listening?"Listening… speak naturally":"Record a hearing update"}</b><small>Voice dictation uses your browser's speech recognition. Support varies by browser and device.</small></div><button className={`voice-button ${listening?"recording":""}`} onClick={listening?stopDictation:startDictation}>{listening?<><MicOff size={16}/> Stop dictation</>:<><Mic size={16}/> Start voice input</>}</button></div><textarea className="hearing-notes" rows={6} disabled={!progressCaseId||progressLoading} value={hearingNotes} onChange={e=>setHearingNotes(e.target.value)} placeholder="Example: The judge asked the respondent to file objections. Our counsel requested time to review the documents. The next date was given, but I need to confirm the exact date from the order sheet…"/><div className="hearing-actions"><span className="privacy-note"><ShieldCheck size={15}/> Avoid recording other people's private conversations without permission. Confirm transcription before analysis.</span><button className="analyse-button" onClick={runHearingFollowup} disabled={progressBusy||!progressCaseId||progressLoading}>{progressBusy?<><span className="spinner"/> Analysing update…</>:<>Analyse hearing & recommend next steps <Wand2 size={16}/></>}</button></div>{progressError&&<div className="error-box"><AlertTriangle size={16}/>{progressError}</div>}</div></section>
+  {progressReport&&<section className="progression-section"><div className="progression-section-head"><div><span className="section-kicker">STEP 03 · NEXT-STEP PLAN</span><h2>Recommended actions & materials</h2><p>AI suggestions based on your case notes and hearing update. Verify deadlines and directions against the official order. Saved to your selected case.</p></div></div><article className="markdown-report progression-report"><ReactMarkdown remarkPlugins={[remarkGfm]}>{formatLegalReport(progressReport)}</ReactMarkdown></article>{progressTasks.length>0&&<div className="task-board"><div className="task-board-head"><ListChecks size={18}/><h3>Action checklist</h3><span>{progressTasks.filter(t=>t.done).length}/{progressTasks.length} done</span></div>{progressTasks.map(task=><label key={task.id} className={`task-row ${task.done?"done":""}`}><input type="checkbox" checked={task.done} onChange={async e=>{const nextDone=e.target.checked;setProgressTasks(prev=>prev.map(t=>t.id===task.id?{...t,done:nextDone}:t));const {error:taskError}=await supabase.from("case_progression_tasks").update({completed:nextDone}).eq("id",task.id).eq("case_id",progressCaseId).eq("organization_id",orgContext.id);if(taskError){setProgressError(taskError.message);setProgressTasks(prev=>prev.map(t=>t.id===task.id?{...t,done:!nextDone}:t));}}}/><span>{task.text}</span></label>)}</div>}</section>}
+  {hearingUpdates.length>0&&<section className="progression-section timeline-section"><div className="progression-section-head"><div><span className="section-kicker">CASE MEMORY · SAVED IN SUPABASE</span><h2>Hearing timeline</h2></div></div><div className="timeline-list">{hearingUpdates.map(update=><article className="timeline-item" key={update.id}><div className="timeline-dot"/><div className="timeline-content"><div className="timeline-date"><CalendarDays size={14}/>{new Date(update.date).toLocaleString()}</div><b>Hearing update</b><p>{update.notes}</p><details><summary>View AI next-step analysis</summary><article className="markdown-report"><ReactMarkdown remarkPlugins={[remarkGfm]}>{formatLegalReport(update.summary)}</ReactMarkdown></article></details></div></article>)}</div></section>}
 </div>}
 
       {(page==="clients" || page==="cases") && <ClientsCases supabase={supabase} org={orgContext} user={authSession.user} page={page} />}
