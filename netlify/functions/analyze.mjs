@@ -103,9 +103,27 @@ async function callProvider(provider, config, prompt, systemPrompt = SYSTEM_PROM
   return extractChatText(data);
 }
 
+async function verifySupabaseUser(request) {
+  const authorization = request.headers.get("authorization") || "";
+  const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseAnonKey) throw new Error("Supabase server environment is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY in Netlify.");
+  if (!token) return null;
+  const response = await fetch(`${supabaseUrl.replace(/\/$/, "")}/auth/v1/user`, {
+    headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${token}` }
+  });
+  if (!response.ok) return null;
+  const user = await response.json();
+  return user?.id ? user : null;
+}
+
+
 export default async (request) => {
   if (request.method !== "POST") return respond({ error: "Method not allowed" }, 405);
   try {
+    const authenticatedUser = await verifySupabaseUser(request);
+    if (!authenticatedUser) return respond({ error: "Authentication required. Please sign in again." }, 401);
     const body = await request.json();
     const { mode, facts, jurisdiction, incidentDate, caseType, extraContext } = body || {};
     const provider = (body?.provider || PROVIDER).toLowerCase();

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { supabase, supabaseConfigured } from "./lib/supabase.js";
 import { createRoot } from "react-dom/client";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -6,7 +7,7 @@ import {
   Scale, ShieldCheck, Swords, Search, BookOpen, Gavel, FileText, Sparkles,
   ArrowUpRight, ChevronRight, Menu, X, Upload, History, Bookmark, Globe2,
   AlertTriangle, CheckCircle2, Library, FileSearch, PanelRight, Plus, ExternalLink,
-  Landmark, Clock3, BriefcaseBusiness, ClipboardCheck, Mic, MicOff, CalendarDays, ListChecks, Wand2, Save, RotateCcw, ChevronDown
+  Landmark, Clock3, BriefcaseBusiness, ClipboardCheck, Mic, MicOff, CalendarDays, ListChecks, Wand2, Save, RotateCcw, ChevronDown, Building2, LockKeyhole
 } from "lucide-react";
 import "./styles.css";
 
@@ -109,7 +110,41 @@ function BookCover({item}) {
   return <div className={`book-cover ${item.color}`}><div className="book-emblem"><Scale size={20}/></div><div className="book-short">{item.short}</div><div className="book-title">{item.title}</div><div className="book-rule"/><div className="book-footer">BARE ACT • INDIA</div></div>;
 }
 
+function AuthScreen(){
+  const [tab,setTab]=useState("login"); const [email,setEmail]=useState(""); const [password,setPassword]=useState(""); const [firmName,setFirmName]=useState(""); const [busy,setBusy]=useState(false); const [message,setMessage]=useState(""); const [error,setError]=useState("");
+  const submit=async(e)=>{e.preventDefault();setBusy(true);setError("");setMessage("");try{
+    if(tab==="signup"){const {error}=await supabase.auth.signUp({email,password,options:{data:{full_name:"",organization_name:firmName}}});if(error)throw error;setMessage("Account created. If email confirmation is enabled, verify your email before signing in.");setTab("login");}
+    else if(tab==="reset"){const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin});if(error)throw error;setMessage("Password reset instructions have been sent if this email is registered.");}
+    else {const {error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;}
+  }catch(err){setError(err.message||"Authentication request failed.");}finally{setBusy(false);}};
+  return <div className="auth-screen"><div className="auth-card"><div className="auth-brand"><div className="brand-mark"><Scale size={24}/></div><div><b>nyaya<span>ai</span></b><small>LEGAL INTELLIGENCE</small></div></div><div className="auth-intro"><div className="eyebrow"><ShieldCheck size={14}/> SECURE WORKSPACE</div><h1>{tab==="signup"?"Create your account":tab==="reset"?"Reset password":"Welcome back."}</h1><p>{tab==="signup"?"Start a private legal workspace for your firm.":tab==="reset"?"Enter your email to receive password reset instructions.":"Sign in to continue to your cases and research."}</p></div><form onSubmit={submit} className="auth-form"><label className="field"><span>EMAIL ADDRESS</span><input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>{tab!=="reset"&&<label className="field"><span>PASSWORD</span><input type="password" required minLength={8} autoComplete={tab==="signup"?"new-password":"current-password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>}{tab==="signup"&&<label className="field"><span>LAW FIRM / ORGANIZATION NAME</span><input value={firmName} required onChange={e=>setFirmName(e.target.value)} placeholder="Your firm name"/></label>}<button className="auth-submit" disabled={busy}>{busy?"Please wait…":tab==="signup"?"Create account":tab==="reset"?"Send reset link":"Sign in"}<ArrowUpRight size={17}/></button>{error&&<div className="auth-message error">{error}</div>}{message&&<div className="auth-message success">{message}</div>}</form><div className="auth-switch">{tab==="login"?<>New to NyayaAI? <button onClick={()=>{setTab("signup");setMessage("");setError("");}}>Create account</button><button className="forgot-link" onClick={()=>{setTab("reset");setMessage("");setError("");}}>Forgot password?</button></>:<button onClick={()=>{setTab("login");setMessage("");setError("");}}>Back to sign in</button>}</div><div className="auth-foot"><LockKeyhole size={13}/> Credentials are handled by Supabase Auth. AI provider keys remain server-side.</div></div></div>;
+}
+function OrganizationSetup({user,onCreated,error:authError}){
+  const [name,setName]=useState(user.user_metadata?.organization_name||""); const [busy,setBusy]=useState(false); const [error,setError]=useState(authError||"");
+  const create=async(e)=>{e.preventDefault();setBusy(true);setError("");try{const {data:org,error:orgErr}=await supabase.from("organizations").insert({name:name.trim(),owner_user_id:user.id}).select("id,name").single();if(orgErr)throw orgErr;onCreated({id:org.id,name:org.name,role:"firm_admin"});}catch(err){setError(err.message||"Could not create organization.");}finally{setBusy(false);}};
+  return <div className="auth-screen"><div className="auth-card"><div className="auth-brand"><div className="brand-mark"><Scale size={24}/></div><div><b>nyaya<span>ai</span></b><small>LEGAL INTELLIGENCE</small></div></div><div className="auth-intro"><div className="eyebrow"><Building2 size={14}/> WORKSPACE SETUP</div><h1>Set up your firm.</h1><p>Create an organization to securely group your cases and team members.</p></div><form className="auth-form" onSubmit={create}><label className="field"><span>LAW FIRM / ORGANIZATION NAME</span><input required value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Rao & Associates"/></label><button className="auth-submit" disabled={busy}>{busy?"Creating workspace…":"Create workspace"}<ArrowUpRight size={17}/></button>{error&&<div className="auth-message error">{error}</div>}</form><button className="auth-switch signout-switch" onClick={()=>supabase.auth.signOut()}>Sign out</button><div className="auth-foot"><LockKeyhole size={13}/> Your organization membership is protected by database policies.</div></div></div>;
+}
+function SetupScreen(){return <div className="auth-screen"><div className="auth-card"><div className="auth-brand"><div className="brand-mark"><Scale size={24}/></div><div><b>nyaya<span>ai</span></b><small>LEGAL INTELLIGENCE</small></div></div><div className="auth-intro"><h1>Connect your database.</h1><p>Set up Supabase and add the two public frontend environment variables before starting Phase 1.</p></div><div className="setup-steps"><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_ANON_KEY</code><p>Copy <b>.env.example</b> to <b>.env.local</b>, fill in your Supabase project URL and publishable/anon key, then restart the dev server.</p></div><div className="auth-foot"><LockKeyhole size={13}/> Do not place the service-role key in frontend environment variables.</div></div></div>}
+
+
 function App() {
+  const [authSession,setAuthSession] = useState(null);
+  const [authLoading,setAuthLoading] = useState(true);
+  const [orgContext,setOrgContext] = useState(null);
+  const [orgLoading,setOrgLoading] = useState(false);
+  const [authError,setAuthError] = useState("");
+  React.useEffect(()=>{
+    if(!supabaseConfigured){setAuthLoading(false);return;}
+    supabase.auth.getSession().then(({data})=>{setAuthSession(data.session||null);setAuthLoading(false);});
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setAuthSession(session||null);setOrgContext(null);});
+    return ()=>subscription.unsubscribe();
+  },[]);
+  React.useEffect(()=>{
+    if(!authSession){setOrgContext(null);return;}
+    setOrgLoading(true);setAuthError("");
+    supabase.from("organization_members").select("organization_id, role, organizations(id,name)").eq("user_id",authSession.user.id).limit(1).maybeSingle()
+      .then(({data,error})=>{if(error){setAuthError(error.message);setOrgContext(null);}else if(data){setOrgContext({id:data.organization_id,name:data.organizations?.name,role:data.role});}else setOrgContext(null);setOrgLoading(false);});
+  },[authSession]);
   const [mode,setMode] = useState("defensive");
   const [provider,setProvider] = useState("groq");
   const [page,setPage] = useState("workspace");
@@ -152,7 +187,7 @@ function App() {
     if (hearingNotes.trim().length<20) { setProgressError("Add at least a short hearing update (20 characters or more) before analysis."); return; }
     setProgressBusy(true);
     try {
-      const res=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({taskType:"hearing_followup",provider,mode,caseType:progressCategory,jurisdiction:progressJurisdiction,incidentDate,extraContext,caseTitle:progressTitle,caseFacts:progressionFacts,hearingUpdate:hearingNotes,previousUpdates:hearingUpdates.slice(0,3).map(u=>u.summary||u.notes),facts:`CASE CONTEXT:
+      const {data:{session}}=await supabase.auth.getSession(); if(!session) throw new Error("Your session has expired. Please sign in again."); const res=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({taskType:"hearing_followup",provider,mode,caseType:progressCategory,jurisdiction:progressJurisdiction,incidentDate,extraContext,caseTitle:progressTitle,caseFacts:progressionFacts,hearingUpdate:hearingNotes,previousUpdates:hearingUpdates.slice(0,3).map(u=>u.summary||u.notes),facts:`CASE CONTEXT:
 ${progressionFacts}
 
 TODAY’S HEARING UPDATE:
@@ -182,8 +217,9 @@ ${hearingNotes}`})});
     if (facts.trim().length < 30) { setError("Please describe the case in at least 30 characters."); return; }
     setLoading(true);
     try {
+      const {data:{session}}=await supabase.auth.getSession(); if(!session) throw new Error("Your session has expired. Please sign in again.");
       const res = await fetch("/api/analyze", {
-        method:"POST", headers:{"Content-Type":"application/json"},
+        method:"POST", headers:{"Content-Type":"application/json",Authorization:`Bearer ${session.access_token}`},
         body:JSON.stringify({mode,provider,facts,jurisdiction,incidentDate,caseType,extraContext})
       });
       const rawResponse = await res.text();
@@ -211,6 +247,12 @@ ${hearingNotes}`})});
     {id:"saved",label:"Research history",icon:History}
   ];
 
+  if(!supabaseConfigured) return <SetupScreen/>;
+  if(authLoading) return <div className="auth-screen"><div className="auth-card"><div className="auth-brand"><Scale size={28}/><b>nyaya<span>ai</span></b></div><p>Checking your secure session…</p></div></div>;
+  if(!authSession) return <AuthScreen/>;
+  if(orgLoading) return <div className="auth-screen"><div className="auth-card"><p>Loading your workspace…</p></div></div>;
+  if(!orgContext) return <OrganizationSetup user={authSession.user} onCreated={setOrgContext} error={authError}/>;
+
   return <div className="app-shell">
     <aside className={`sidebar ${mobileNav?"open":""}`}>
       <div className="brand"><div className="brand-mark"><Scale size={22}/></div><div><b>nyaya<span>ai</span></b><small>LEGAL INTELLIGENCE</small></div><button className="mobile-close" onClick={()=>setMobileNav(false)}><X/></button></div>
@@ -220,7 +262,7 @@ ${hearingNotes}`})});
       <div className="nav-label library-label">RESEARCH TOOLS</div>
       <button className="nav-item" onClick={()=>setPage("library")}><BookOpen size={18}/>Bare Acts & statutes</button>
       <button className="nav-item" onClick={()=>setPage("precedents")}><Landmark size={18}/>Judgement finder</button>
-      <div className="sidebar-bottom"><div className="secure-card"><div className="secure-icon"><ShieldCheck size={17}/></div><b>Private by design</b><p>Keep client details confidential. Avoid entering unnecessary personal identifiers.</p></div><div className="profile"><div className="avatar">LA</div><div><b>Lawyer account</b><small>Personal workspace</small></div><span className="profile-dots">•••</span></div></div>
+      <div className="sidebar-bottom"><div className="secure-card"><div className="secure-icon"><ShieldCheck size={17}/></div><b>Private by design</b><p>Keep client details confidential. Avoid entering unnecessary personal identifiers.</p></div><div className="profile"><div className="avatar">{(authSession.user.email||"U").slice(0,1).toUpperCase()}</div><div><b>{authSession.user.email||"Signed in"}</b><small>{orgContext?.name||"Organization"} · {orgContext?.role||"member"}</small></div><button className="profile-dots" title="Sign out" onClick={()=>supabase.auth.signOut()}>Sign out</button></div></div>
     </aside>
 
     <main className="main-area">

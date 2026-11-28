@@ -83,3 +83,32 @@ The workspace includes a **Move my case forward** area for ongoing case work:
 **Storage and privacy:** Progression data is saved only in this browser's local storage. It is not encrypted, not synced across devices, and is not a secure client file system. Avoid unnecessary personal identifiers. Voice input is browser speech recognition dictation, not an audio recording archive; review its transcript before analysis.
 
 **Legal research limitations:** The hearing follow-up can request legal materials and research leads. Provider-specific live retrieval differs; do not assume Groq or Gemini performed live legal web research. Verify dates, court directions, statutory provisions, and citations against official sources before acting.
+
+## Phase 1 foundation: Supabase Auth + organization onboarding (in progress)
+
+The current branch adds the first authentication foundation:
+- Supabase Auth email/password signup, login, logout and password reset request.
+- Organization onboarding for the first authenticated user.
+- Profile, organization, organization-membership, client, case, and case-member schema.
+- Starter tenant-scoped RLS policies.
+- Setup screen if Supabase environment variables are missing.
+- Existing AI analysis API now requires a Supabase bearer token and validates it server-side with Supabase Auth (configure `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Netlify).
+
+### Supabase setup
+1. Create a Supabase project and copy its Project URL and anon/publishable key.
+2. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
+3. Install dependencies: `npm install` (or `npm install @supabase/supabase-js`).
+4. Apply the migration using Supabase CLI after linking your project:
+   - `npx supabase login`
+   - `npx supabase link --project-ref YOUR_PROJECT_REF`
+   - `npx supabase db push`
+5. In Supabase Auth, configure the Site URL and redirect URLs for local and deployed sites.
+6. For email/password signup, decide whether email confirmation is enabled and configure a suitable email sender before a wider pilot.
+7. Start local development with Netlify Dev so the existing AI function is available: `npx netlify dev`.
+
+### Phase 1 caveats
+- The AI `/api/analyze` endpoint validates the caller’s Supabase access token, but organization/case-level authorization for AI access is not yet connected. The endpoint is authenticated, not yet tenant/case scoped.
+- Case/client policies in this initial migration are organization-scoped; case-specific confidentiality/assignment policies are planned for a later migration and must be completed before real client data. Client accounts are not yet part of firm membership and must not be granted organization-level access.
+- This first patch does not yet move case progression from localStorage into the database.
+- Confirm the Supabase RLS migration is applied and test with two separate users/organizations before deploying.
+- No production confidentiality/security readiness claim is made at this stage.
