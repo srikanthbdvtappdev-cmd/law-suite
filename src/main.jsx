@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { supabase, supabaseConfigured } from "./lib/supabase.js";
+import ClientsCases from "./ClientsCases.jsx";
 import { createRoot } from "react-dom/client";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -7,7 +8,7 @@ import {
   Scale, ShieldCheck, Swords, Search, BookOpen, Gavel, FileText, Sparkles,
   ArrowUpRight, ChevronRight, Menu, X, Upload, History, Bookmark, Globe2,
   AlertTriangle, CheckCircle2, Library, FileSearch, PanelRight, Plus, ExternalLink,
-  Landmark, Clock3, BriefcaseBusiness, ClipboardCheck, Mic, MicOff, CalendarDays, ListChecks, Wand2, Save, RotateCcw, ChevronDown, Building2, LockKeyhole
+  Landmark, Clock3, BriefcaseBusiness, ClipboardCheck, Mic, MicOff, CalendarDays, ListChecks, Wand2, Save, RotateCcw, ChevronDown, Building2, LockKeyhole, Users
 } from "lucide-react";
 import "./styles.css";
 
@@ -241,6 +242,8 @@ ${hearingNotes}`})});
 
   const nav = [
     {id:"workspace",label:"Case workspace",icon:BriefcaseBusiness},
+    {id:"clients",label:"Clients",icon:Users},
+    {id:"cases",label:"Cases",icon:FileText},
     {id:"progression",label:"Move case forward",icon:ClipboardCheck},
     {id:"library",label:"Legal library",icon:Library},
     {id:"precedents",label:"Precedent research",icon:Gavel},
@@ -312,6 +315,8 @@ ${hearingNotes}`})});
   {progressReport&&<section className="progression-section"><div className="progression-section-head"><div><span className="section-kicker">STEP 03 · NEXT-STEP PLAN</span><h2>Recommended actions & materials</h2><p>AI suggestions based on your case notes and hearing update. Verify deadlines and directions against the official order.</p></div></div><article className="markdown-report progression-report"><ReactMarkdown remarkPlugins={[remarkGfm]}>{formatLegalReport(progressReport)}</ReactMarkdown></article>{progressTasks.length>0&&<div className="task-board"><div className="task-board-head"><ListChecks size={18}/><h3>Action checklist</h3><span>{progressTasks.filter(t=>t.done).length}/{progressTasks.length} done</span></div>{progressTasks.map(task=><label key={task.id} className={`task-row ${task.done?"done":""}`}><input type="checkbox" checked={task.done} onChange={e=>setProgressTasks(prev=>prev.map(t=>t.id===task.id?{...t,done:e.target.checked}:t))}/><span>{task.text}</span></label>)}</div>}</section>}
   {hearingUpdates.length>0&&<section className="progression-section timeline-section"><div className="progression-section-head"><div><span className="section-kicker">CASE MEMORY · LOCAL TO THIS BROWSER</span><h2>Hearing timeline</h2></div></div><div className="timeline-list">{hearingUpdates.map(update=><article className="timeline-item" key={update.id}><div className="timeline-dot"/><div className="timeline-content"><div className="timeline-date"><CalendarDays size={14}/>{new Date(update.date).toLocaleString()}</div><b>Hearing update</b><p>{update.notes}</p><details><summary>View AI next-step analysis</summary><article className="markdown-report"><ReactMarkdown remarkPlugins={[remarkGfm]}>{formatLegalReport(update.summary)}</ReactMarkdown></article></details></div></article>)}</div></section>}
 </div>}
+
+      {(page==="clients" || page==="cases") && <ClientsCases supabase={supabase} org={orgContext} user={authSession.user} page={page} />}
 
 {page==="library"&&<div className="content subpage"><div className="eyebrow"><Library size={14}/> LEGAL KNOWLEDGE BASE</div><h1>Indian law <em>library.</em></h1><p className="welcome-copy">A starting collection of core Indian statutes. Open official repositories to verify the current text, amendments and commencement details.</p><div className="library-notice"><AlertTriangle size={18}/><span><b>V1 library status:</b> This is a curated launch index, not yet a licensed, exhaustive database of every Indian Act or commentary. Exact book-page references require a specified edition or uploaded copy.</span></div><div className="law-grid library-grid">{laws.map(l=><a className="law-card" href={l.url} target="_blank" rel="noreferrer" key={l.short}><BookCover item={l}/><div className="law-info"><span>{l.type}</span><b>{l.title}</b><small>Official source / repository <ExternalLink size={12}/></small></div></a>)}</div><div className="source-panel"><h3><Globe2 size={18}/> Trusted research starting points</h3><a href="https://www.indiacode.nic.in/" target="_blank" rel="noreferrer">India Code — Central and state legislation <ExternalLink size={14}/></a><a href="https://www.sci.gov.in/" target="_blank" rel="noreferrer">Supreme Court of India — Judgements and orders <ExternalLink size={14}/></a><a href="https://judgments.ecourts.gov.in/" target="_blank" rel="noreferrer">eCourts — Judgement search <ExternalLink size={14}/></a><a href="https://www.livelaw.in/" target="_blank" rel="noreferrer">LiveLaw — Legal news and case developments <ExternalLink size={14}/></a><a href="https://www.barandbench.com/" target="_blank" rel="noreferrer">Bar & Bench — Legal reporting <ExternalLink size={14}/></a></div></div>}
 
