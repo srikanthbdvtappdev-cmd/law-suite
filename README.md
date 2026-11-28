@@ -62,3 +62,6 @@ The `/api/analyze` endpoint is a Netlify Function. Running only `npm run dev` wi
 ## Case category and incident picker update
 The workspace now uses a visual case-category grid instead of a category dropdown. Select a category to reveal common incident/scenario cards. Selecting a scenario pre-fills the case-facts text area with a guided prompt (not invented facts), which users can edit before analysis.
 Categories include Criminal, Civil, Property, Family, Commercial, Consumer, Employment, Constitutional, Cyber / IT, and Other / Not sure.
+
+## Troubleshooting: HTML instead of JSON (Gemini / API route)
+If the workspace shows `Unexpected token '<'` while parsing JSON, the browser received an HTML page instead of the expected JSON response. The frontend now reads the response as text first and shows a more useful diagnostic. Common causes are a missing/stale Netlify Functions deployment, a function crash, or a request being served by the SPA fallback instead of `/api/analyze`. Redeploy the latest files, confirm the function `netlify/functions/analyze.mjs` is deployed, and inspect Netlify Functions logs. Gemini upstream responses are also parsed defensively, with non-JSON gateway pages surfaced as a diagnostic error.

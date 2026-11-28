@@ -31,8 +31,19 @@ List direct links and identify primary vs secondary sources.
 Always state confidence and what requires verification. Do not present a generic answer as a definitive legal opinion.
 `;
 
-const jsonHeaders = { "Content-Type": "application/json" };
+const jsonHeaders = { "Content-Type": "application/json; charset=utf-8" };
 const respond = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: jsonHeaders });
+async function readUpstreamResponse(response, providerLabel) {
+  const raw = await response.text();
+  let data;
+  try { data = raw ? JSON.parse(raw) : {}; }
+  catch {
+    const preview = raw.replace(/\s+/g, " ").slice(0, 240);
+    throw new Error(`${providerLabel} returned non-JSON content (HTTP ${response.status}, content-type ${response.headers.get("content-type") || "unknown"}). This may be a gateway, endpoint, or deployment error. Response preview: ${preview}`);
+  }
+  if (!response.ok) throw new Error(data?.error?.message || data?.message || `${providerLabel} returned HTTP ${response.status}`);
+  return data;
+}
 
 const PROVIDER = (process.env.AI_PROVIDER || "openai").toLowerCase();
 const DEFAULT_MODELS = {
@@ -65,21 +76,20 @@ async function callProvider(provider, config, prompt) {
   if (provider === "openai") {
     const payload = { model: config.model, instructions: SYSTEM_PROMPT, input: prompt, tools: [{ type: "web_search_preview" }], tool_choice: "auto" };
     const upstream = await fetch(config.url, { method: "POST", headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    const data = await upstream.json().catch(() => ({}));
-    if (!upstream.ok) throw new Error(data?.error?.message || `OpenAI returned HTTP ${upstream.status}`);
+    const data = await readUpstreamResponse(upstream, "OpenAI");
     return getOutputText(data);
   }
   if (provider === "gemini") {
     const payload = { systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] }, contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2 } };
     const upstream = await fetch(config.url, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": config.key }, body: JSON.stringify(payload) });
-    const data = await upstream.json().catch(() => ({}));
-    if (!upstream.ok) throw new Error(data?.error?.message || `Gemini returned HTTP ${upstream.status}`);
-    return (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
+    const data = await readUpstreamResponse(upstream, "Gemini");
+    const text = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
+    if (!text) throw new Error("Gemini responded successfully but returned no text. Check the model, safety filters, and response payload.");
+    return text;
   }
   const payload = { model: config.model, messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: prompt } ], temperature: 0.2 };
   const upstream = await fetch(config.url, { method: "POST", headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-  const data = await upstream.json().catch(() => ({}));
-  if (!upstream.ok) throw new Error(data?.error?.message || `${provider} returned HTTP ${upstream.status}`);
+  const data = await readUpstreamResponse(upstream, provider);
   return extractChatText(data);
 }
 

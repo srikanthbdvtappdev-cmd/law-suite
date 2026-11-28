@@ -102,8 +102,17 @@ function App() {
         method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify({mode,provider,facts,jurisdiction,incidentDate,caseType,extraContext})
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Analysis failed.");
+      const rawResponse = await res.text();
+      let data;
+      try { data = rawResponse ? JSON.parse(rawResponse) : {}; }
+      catch {
+        const preview = rawResponse.replace(/\s+/g, " ").slice(0, 180);
+        if (/^\s*</i.test(rawResponse) || /<html|<!doctype html/i.test(rawResponse)) {
+          throw new Error("NyayaAI received an HTML page instead of a JSON response. This usually means the Netlify function route is not deployed or the function crashed. Redeploy the latest ZIP and check Netlify Functions logs. Response preview: " + preview);
+        }
+        throw new Error("The server returned an unreadable response (not JSON). Preview: " + preview);
+      }
+      if (!res.ok) throw new Error(data.error || `Analysis failed (HTTP ${res.status}).`);
       setAnswer(data.answer);
       setHistory(prev => [{mode, facts:facts.slice(0,110), date:new Date().toLocaleString()}, ...prev].slice(0,8));
     } catch(e) { setError(e.message || "Unable to reach NyayaAI. Please try again."); }
