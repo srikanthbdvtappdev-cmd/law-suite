@@ -58,3 +58,7 @@ The `/api/analyze` endpoint is a Netlify Function. Running only `npm run dev` wi
 - Add licensed and versioned statute/judgement corpora with source provenance.
 - Add citation validation, amendment tracking, and human review workflows.
 - Complete privacy, confidentiality, terms and legal compliance review.
+
+## Case category and incident picker update
+The workspace now uses a visual case-category grid instead of a category dropdown. Select a category to reveal common incident/scenario cards. Selecting a scenario pre-fills the case-facts text area with a guided prompt (not invented facts), which users can edit before analysis.
+Categories include Criminal, Civil, Property, Family, Commercial, Consumer, Employment, Constitutional, Cyber / IT, and Other / Not sure.

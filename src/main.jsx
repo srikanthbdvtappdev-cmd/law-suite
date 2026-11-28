@@ -20,6 +20,24 @@ const laws = [
 ];
 
 
+const incidentCatalog = {
+  Criminal: { icon:"⚖️", desc:"Offences, complaints and criminal procedure", examples:["Assault / physical injury","Theft or snatching","Cheating or fraud","Criminal intimidation / threats","Domestic violence complaint","Breach of trust / misappropriation"] },
+  Civil: { icon:"📄", desc:"Disputes, claims and civil remedies", examples:["Money recovery / unpaid dues","Defamation claim","Negligence causing loss","Injunction to stop an act","Breach of agreement","Damages for loss"] },
+  Property: { icon:"🏠", desc:"Ownership, possession and property disputes", examples:["Boundary or encroachment dispute","Illegal possession / eviction","Partition among co-owners","Sale deed or title dispute","Rental / landlord-tenant dispute","Property inheritance disagreement"] },
+  Family: { icon:"👪", desc:"Marriage, maintenance, custody and family matters", examples:["Divorce or separation","Maintenance claim","Child custody / visitation","Domestic abuse or protection","Dowry-related allegations","Succession among family members"] },
+  Commercial: { icon:"💼", desc:"Business, contracts and transactions", examples:["Contract breach","Partnership dispute","Outstanding invoice / payment","Business fraud allegation","Shareholder or director dispute","Non-compete / confidentiality issue"] },
+  Consumer: { icon:"🛍️", desc:"Consumer complaints and defective services", examples:["Defective product","Online purchase not delivered","Refund denied","Misleading advertisement","Poor service / deficiency","Unauthorized charge or billing"] },
+  Employment: { icon:"🧑‍💼", desc:"Workplace rights and employment disputes", examples:["Wrongful termination","Salary or bonus unpaid","Workplace harassment","Disciplinary action","Employment contract dispute","Non-payment of benefits"] },
+  Constitutional: { icon:"🏛️", desc:"Rights, public authorities and remedies", examples:["Fundamental-rights violation","Challenge to government action","Public-service denial","Administrative arbitrariness","Writ / urgent public remedy","Freedom-of-expression dispute"] },
+  "Cyber / IT": { icon:"💻", desc:"Digital offences, privacy and online incidents", examples:["UPI / bank cyber-fraud","Phishing link or account takeover","Online harassment / threats","Identity misuse","Social-media impersonation","Data breach or privacy issue"] },
+  "Other / Not sure": { icon:"🔎", desc:"Start with a general legal issue", examples:["Unsure which law applies","Multiple types of dispute","Notice received","Police or court process question","Need to assess legal options","Other incident"] }
+};
+function scenarioStarter(category, example) {
+  return `Scenario selected: ${example} (Category: ${category})
+
+Please describe what happened in your own words: who was involved (use roles, not names), what happened and when, what documents or evidence are available, and what outcome you are seeking.`;
+}
+
 const reportHeadings = [
   "Executive assessment", "Applicable legislation and sections", "Case-law and landmark precedents",
   "Evidence and fact mapping", "Recommended next steps", "Potential defences", "Conclusion",
@@ -58,6 +76,7 @@ function App() {
   const [jurisdiction,setJurisdiction] = useState("Karnataka");
   const [incidentDate,setIncidentDate] = useState("");
   const [caseType,setCaseType] = useState("Criminal");
+  const [selectedScenario,setSelectedScenario] = useState("");
   const [extraContext,setExtraContext] = useState("");
   const [answer,setAnswer] = useState("");
   const [loading,setLoading] = useState(false);
@@ -117,10 +136,14 @@ function App() {
             <label className="field"><span>AI PROVIDER</span><select value={provider} onChange={e=>setProvider(e.target.value)}><option value="groq">Groq (free tier where available)</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="custom">Custom OpenAI-compatible API</option></select><small>API keys are configured securely on the Netlify server, not in this browser.</small></label>
             <label className="field wide"><span>CASE FACTS <i>*</i></span><textarea value={facts} onChange={e=>setFacts(e.target.value)} placeholder="Describe the incident, allegations, sequence of events, parties' roles and available evidence. You may paste a concise FIR or complaint extract (remove unnecessary personal details)." rows={6}/><small>{facts.length.toLocaleString()} / 18,000 characters</small></label>
             <label className="field"><span>JURISDICTION / STATE</span><select value={jurisdiction} onChange={e=>setJurisdiction(e.target.value)}>{["Karnataka","Maharashtra","Delhi","Tamil Nadu","Telangana","Kerala","Uttar Pradesh","West Bengal","Other / Not sure"].map(x=><option>{x}</option>)}</select></label>
-            <label className="field"><span>CASE CATEGORY</span><select value={caseType} onChange={e=>setCaseType(e.target.value)}>{["Criminal","Civil","Property","Family","Commercial","Consumer","Employment","Constitutional","Cyber / IT","Other / Not sure"].map(x=><option>{x}</option>)}</select></label>
             <label className="field"><span>DATE OF INCIDENT / DISPUTE</span><input type="date" value={incidentDate} onChange={e=>setIncidentDate(e.target.value)}/></label>
             <label className="field"><span>ADDITIONAL CONTEXT <small>OPTIONAL</small></span><input value={extraContext} onChange={e=>setExtraContext(e.target.value)} placeholder="e.g. FIR registered, notice received, matter pending..."/></label>
           </div>
+          <section className="incident-picker">
+            <div className="picker-heading"><div><span className="picker-eyebrow">CHOOSE A CASE TYPE</span><h3>What kind of matter are you dealing with?</h3><p>Pick a category to see common scenarios. Choose a scenario to add a guided starting prompt to your case facts.</p></div><div className="picker-count">{selectedScenario ? "Scenario selected" : "Choose a category"}</div></div>
+            <div className="category-tiles">{Object.entries(incidentCatalog).map(([category,meta])=><button type="button" key={category} className={`category-tile ${caseType===category?"active":""}`} onClick={()=>{setCaseType(category);setSelectedScenario("");}}><span className="category-emoji">{meta.icon}</span><b>{category}</b><small>{meta.desc}</small>{caseType===category&&<span className="category-selected"><CheckCircle2 size={15}/> Selected</span>}</button>)}</div>
+            <div className="scenario-area"><div className="scenario-title"><b>Common incidents</b><span>{incidentCatalog[caseType].examples.length} examples for {caseType}</span></div><div className="scenario-cards">{incidentCatalog[caseType].examples.map((example,i)=><button type="button" key={example} className={`scenario-card ${selectedScenario===example?"picked":""}`} onClick={()=>{setSelectedScenario(example);setFacts(scenarioStarter(caseType,example));}}><span className="scenario-number">{String(i+1).padStart(2,"0")}</span><b>{example}</b><span className="scenario-action">Use this example <ChevronRight size={14}/></span></button>)}</div></div>
+          </section>
           <div className="analysis-footer"><div className="privacy-note"><ShieldCheck size={16}/> Avoid names, addresses, phone numbers and other identifying client details.</div><button className="analyse-button" onClick={analyse} disabled={loading}>{loading?<><span className="spinner"/> Researching...</>:<>Analyse this case <ArrowUpRight size={17}/></>}</button></div>
           {error&&<div className="error-box"><AlertTriangle size={17}/>{error}</div>}
         </section>
