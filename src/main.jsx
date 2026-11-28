@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
   Scale, ShieldCheck, Swords, Search, BookOpen, Gavel, FileText, Sparkles,
   ArrowUpRight, ChevronRight, Menu, X, Upload, History, Bookmark, Globe2,
@@ -17,6 +18,33 @@ const laws = [
   { short:"CPC", title:"Code of Civil Procedure, 1908", type:"Civil procedure", color:"rose", desc:"Civil suits, interim relief and appeals", url:"https://www.indiacode.nic.in/" },
   { short:"CONTRACT", title:"Indian Contract Act, 1872", type:"Civil & commercial", color:"slate", desc:"Contractual rights and remedies", url:"https://www.indiacode.nic.in/" }
 ];
+
+
+const reportHeadings = [
+  "Executive assessment", "Applicable legislation and sections", "Case-law and landmark precedents",
+  "Evidence and fact mapping", "Recommended next steps", "Potential defences", "Conclusion",
+  "Relief sought", "Legal issues", "Risk assessment", "Key facts", "Analysis", "Evidence",
+  "Procedural steps", "Sources", "Caveats", "Case strategy"
+];
+
+function formatLegalReport(raw = "") {
+  let text = String(raw).replace(/[\u202f\u00a0]/g, " ").replace(/\r/g, "\n");
+  // Groq sometimes emits an entire Markdown table as one line, with rows separated by `| |`.
+  text = text.split("\n").map(line => {
+    if (line.trim().startsWith("|") && line.includes("| |") && !line.includes("\n")) {
+      const chunks = line.split(/\|\s*\|/g).map(part => part.trim()).filter(Boolean);
+      if (chunks.length >= 3) return chunks.map(part => `| ${part.replace(/^\|+|\|+$/g, "").trim()} |`).join("\n");
+    }
+    return line;
+  }).join("\n");
+  text = text.replace(/<br\s*\/?\s*>/gi, "; ").replace(/\n\s*\n\s*\n+/g, "\n\n");
+  text = text.split("\n").map(line => {
+    const clean = line.trim().replace(/^#+\s*/, "");
+    if (reportHeadings.some(h => clean.toLowerCase() === h.toLowerCase())) return `## ${clean}`;
+    return line;
+  }).join("\n");
+  return text.trim();
+}
 
 function BookCover({item}) {
   return <div className={`book-cover ${item.color}`}><div className="book-emblem"><Scale size={20}/></div><div className="book-short">{item.short}</div><div className="book-title">{item.title}</div><div className="book-rule"/><div className="book-footer">BARE ACT • INDIA</div></div>;
@@ -98,7 +126,7 @@ function App() {
         </section>
 
         {loading&&<section className="loading-panel"><div className="loader-orb"><Sparkles/></div><div><b>Researching your case</b><p>Reviewing legal issues, statutory provisions and potentially relevant precedents. This may take a little time.</p></div></section>}
-        {answer&&<section className="results-panel"><div className="results-top"><div><div className="section-kicker">RESEARCH REPORT · {mode.toUpperCase()}</div><h2>Your legal research brief</h2></div><button className="outline-button" onClick={()=>window.print()}><FileText size={16}/> Print report</button></div><div className="legal-caveat"><AlertTriangle size={17}/><span>AI-assisted research, not a legal opinion. Independently verify every provision, citation, amendment and source before relying on it in court.</span></div><article className="markdown-report"><ReactMarkdown>{answer}</ReactMarkdown></article></section>}
+        {answer&&<section className="results-panel"><div className="results-top"><div><div className="section-kicker">RESEARCH REPORT · {mode.toUpperCase()}</div><h2>Your legal research brief</h2></div><button className="outline-button" onClick={()=>window.print()}><FileText size={16}/> Print report</button></div><div className="legal-caveat"><AlertTriangle size={17}/><span>AI-assisted research, not a legal opinion. Independently verify every provision, citation, amendment and source before relying on it in court.</span></div><article className="markdown-report"><ReactMarkdown remarkPlugins={[remarkGfm]}>{formatLegalReport(answer)}</ReactMarkdown></article></section>}
 
         <section className="quick-links"><div className="section-heading"><div><div className="section-kicker">RESEARCH COLLECTION</div><h2>Start with the law</h2></div><button className="text-link" onClick={()=>setPage("library")}>Explore library <ArrowUpRight size={15}/></button></div><div className="law-grid">{laws.slice(0,4).map((l,i)=><button className="law-card" key={l.short} onClick={()=>setPage("library")}><BookCover item={l}/><div className="law-info"><span>{l.type}</span><b>{l.title}</b><small>Open legal source <ExternalLink size={12}/></small></div></button>)}</div></section>
       </div>}
