@@ -72,9 +72,9 @@ function providerConfig(provider) {
   if (provider === "custom") return { key: process.env.CUSTOM_API_KEY, model: DEFAULT_MODELS.custom, url: process.env.CUSTOM_BASE_URL, style: "chat" };
   return null;
 }
-async function callProvider(provider, config, prompt) {
+async function callProvider(provider, config, prompt, systemPrompt = SYSTEM_PROMPT) {
   if (provider === "openai") {
-    const payload = { model: config.model, instructions: SYSTEM_PROMPT, input: prompt, tools: [{ type: "web_search_preview" }], tool_choice: "auto" };
+    const payload = { model: config.model, instructions: systemPrompt, input: prompt, tools: [{ type: "web_search_preview" }], tool_choice: "auto" };
     const upstream = await fetch(config.url, { method: "POST", headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     const data = await readUpstreamResponse(upstream, "OpenAI");
     return getOutputText(data);
@@ -83,7 +83,7 @@ async function callProvider(provider, config, prompt) {
     // Use the stable Gemini generateContent REST API for ordinary text analysis.
     // Interactions API is still evolving; the previous integration returned a generic error.
     const payload = {
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      systemInstruction: { parts: [{ text: systemPrompt }] },
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: { temperature: 0.2 }
     };
@@ -97,7 +97,7 @@ async function callProvider(provider, config, prompt) {
     if (!text) throw new Error(`Gemini returned no text (HTTP ${upstream.status}). Finish reason: ${data?.candidates?.[0]?.finishReason || "unknown"}. Check the Gemini model name and API key permissions.`);
     return text;
   }
-  const payload = { model: config.model, messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: prompt } ], temperature: 0.2 };
+  const payload = { model: config.model, messages: [{ role: "system", content: systemPrompt }, { role: "user", content: prompt } ], temperature: 0.2 };
   const upstream = await fetch(config.url, { method: "POST", headers: { Authorization: `Bearer ${config.key}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
   const data = await readUpstreamResponse(upstream, provider);
   return extractChatText(data);
@@ -116,8 +116,14 @@ export default async (request) => {
     if (!config.key) return respond({ error: `No API key configured for ${provider}. Add the appropriate secret in Netlify environment variables.` }, 503);
     if (!config.url || !config.model) return respond({ error: `Provider ${provider} is missing model or endpoint configuration. Check Netlify environment variables.` }, 503);
     const chosenMode = mode === "offensive" ? "OFFENSIVE" : "DEFENSIVE";
-    const userPrompt = `ANALYSIS MODE: ${chosenMode}\nCASE CATEGORY: ${caseType || "Not specified"}\nJURISDICTION: ${jurisdiction || "India; state not specified"}\nDATE OF INCIDENT / RELEVANT EVENTS: ${incidentDate || "Not specified"}\nADDITIONAL CONTEXT: ${extraContext || "None supplied"}\n\nCASE FACTS (treat as unverified user-provided allegations, not established truth):\n${facts}\n\nResearch legal issues in India. Verify current law and precedents when reliable retrieval/search is available. Clearly distinguish allegations from established facts. Do not imply live web verification when none is available.`;
-    const answer = await callProvider(provider, config, userPrompt);
+    const isHearingFollowup = body?.taskType === "hearing_followup";
+    const hearingSystemPrompt = `You are NyayaAI, a careful Indian legal case-progression assistant for lawyers and clients. Help the user move a pending matter forward based on the case history and hearing update. This is legal information and preparation support, not a substitute for counsel's judgment.\n\nRULES: Treat user notes as unverified; do not invent court directions, dates, deadlines, laws, precedents, documents, or case facts. If a hearing order is not uploaded, distinguish the user's recollection from verified order-sheet directions. Prioritize deadlines and immediate risks, but label urgency as provisional until confirmed from the official order. Jurisdiction is India and the stated state unless specified otherwise. Do not claim live research unless a web search was actually performed. For non-search providers, mark any source/case suggestions as research leads to verify; never fabricate citation/URLs. Ask concise clarification questions only where they materially affect the next step. Do not advise unlawful evidence alteration, concealment, or witness coaching.\n\nOUTPUT in clear Markdown with these sections:\n## Hearing update — summary\n## Court directions and dates mentioned (separate recalled notes from confirmed order)\n## Current procedural position\n## Recommended next steps (prioritized; explain why, identify responsible party, deadline only if supplied/verified)\n## Materials to gather or prepare (checklist: documents, evidence, statutory/procedural sources, precedents; give search terms and official research portals; avoid fabricated citations)\n## Draft / filing preparation outline (only if relevant; not a filing-ready document)\n## Questions to clarify before acting\n## Verification and risk notes`;
+    const standardPrompt = SYSTEM_PROMPT;
+    const activeSystemPrompt = isHearingFollowup ? hearingSystemPrompt : standardPrompt;
+    const userPrompt = isHearingFollowup
+      ? `TASK: Prepare a case-progress review after today's hearing.\nCASE NAME: ${body.caseTitle || "Not provided"}\nCASE CATEGORY: ${caseType || "Not specified"}\nJURISDICTION: ${jurisdiction || "India; state not specified"}\nCASE BACKGROUND AND QUESTIONNAIRE: ${body.caseFacts || "Not provided"}\nRECENT PRIOR HEARING NOTES (context only): ${(body.previousUpdates || []).join("\n\n") || "None provided"}\nTODAY'S HEARING UPDATE (user recollection, not an official order): ${body.hearingUpdate || facts}\n\nReview the update and case background. Suggest procedural next steps and relevant materials. Do not assume an order or deadline not explicitly provided. If a live search is unavailable, say so clearly and provide research queries/official portals rather than made-up citations.`
+      : `ANALYSIS MODE: ${chosenMode}\nCASE CATEGORY: ${caseType || "Not specified"}\nJURISDICTION: ${jurisdiction || "India; state not specified"}\nDATE OF INCIDENT / RELEVANT EVENTS: ${incidentDate || "Not specified"}\nADDITIONAL CONTEXT: ${extraContext || "None supplied"}\n\nCASE FACTS (treat as unverified user-provided allegations, not established truth):\n${facts}\n\nResearch legal issues in India. Verify current law and precedents when reliable retrieval/search is available. Clearly distinguish allegations from established facts. Do not imply live web verification when none is available.`;
+    const answer = await callProvider(provider, config, userPrompt, activeSystemPrompt);
     if (!answer) throw new Error("The AI response did not contain readable text.");
     return respond({ answer, provider, model: config.model });
   } catch (err) {

@@ -6,7 +6,7 @@ import {
   Scale, ShieldCheck, Swords, Search, BookOpen, Gavel, FileText, Sparkles,
   ArrowUpRight, ChevronRight, Menu, X, Upload, History, Bookmark, Globe2,
   AlertTriangle, CheckCircle2, Library, FileSearch, PanelRight, Plus, ExternalLink,
-  Landmark, Clock3, BriefcaseBusiness
+  Landmark, Clock3, BriefcaseBusiness, ClipboardCheck, Mic, MicOff, CalendarDays, ListChecks, Wand2, Save, RotateCcw, ChevronDown
 } from "lucide-react";
 import "./styles.css";
 
@@ -36,6 +36,38 @@ function scenarioStarter(category, example) {
   return `Scenario selected: ${example} (Category: ${category})
 
 Please describe what happened in your own words: who was involved (use roles, not names), what happened and when, what documents or evidence are available, and what outcome you are seeking.`;
+}
+
+const intakeQuestions = [
+  { id:"parties", title:"Who is involved?", prompt:"Describe the parties by role (for example, buyer, seller, landlord, tenant, complainant, respondent). Avoid names unless essential." },
+  { id:"events", title:"What happened, in order?", prompt:"Add the key events in chronological order, including approximate dates." },
+  { id:"stage", title:"Where does the matter stand now?", prompt:"Is this pre-litigation, at police station, investigation, notice stage, filed in court, hearing, trial, appeal, or another stage?" },
+  { id:"goal", title:"What outcome are you seeking?", prompt:"What would a practical resolution look like? What do you want the court, authority, or other party to do?" },
+  { id:"evidence", title:"What documents or evidence do you have?", prompt:"List documents, messages, recordings, witnesses, receipts, photographs, orders, or other evidence—and what is still missing." },
+  { id:"deadlines", title:"Important dates and deadlines", prompt:"Mention next hearing, notice dates, limitation concerns, deadlines in orders, or dates you are unsure about. Verify exact dates from official documents." },
+  { id:"disputes", title:"What facts are disputed or unclear?", prompt:"What does the other side say, what do you disagree with, and what facts need confirmation?" },
+  { id:"priorSteps", title:"What has already been done?", prompt:"List notices, complaints, applications, meetings, filings, orders, settlements, or earlier advice already received." }
+];
+const extraQuestionsByCategory = {
+  Criminal:[{id:"criminalPolice",title:"Police / criminal process",prompt:"Was an FIR/complaint registered, any notice or summons received, arrest/bail involved, or investigation underway? Include only what you know."},{id:"criminalWitness",title:"Witnesses and safety concerns",prompt:"Identify witness roles and any immediate safety, retaliation, or evidence-preservation concerns."}],
+  Civil:[{id:"civilClaim",title:"Claim amount and basis",prompt:"If there is a money claim or damages, explain how the amount is calculated and what supports it."},{id:"civilNotice",title:"Notice or settlement attempts",prompt:"Were demands, notices, settlement offers, or mediation attempts made? Summarize the outcome."}],
+  Property:[{id:"propertyDocs",title:"Property records",prompt:"Which title deeds, tax records, survey/sketches, possession records, or encumbrance details are available?"},{id:"propertyPossession",title:"Possession and site status",prompt:"Who currently possesses/uses the property? Describe any construction, boundary, or access issue."}],
+  Family:[{id:"familyChildren",title:"Children / dependants",prompt:"If relevant, mention children/dependants, their needs, current care arrangement, and any safety concerns."},{id:"familyFinancial",title:"Financial circumstances",prompt:"Summarize income, expenses, assets, liabilities, and financial support relevant to the dispute."}],
+  Commercial:[{id:"commercialContract",title:"Business documents",prompt:"List contracts, purchase orders, invoices, account statements, partnership records, or company documents relevant to the dispute."},{id:"commercialLoss",title:"Business impact",prompt:"Explain the financial or operational impact and how it is documented."}],
+  Consumer:[{id:"consumerPurchase",title:"Purchase / service details",prompt:"What was purchased or promised, when, from whom, and what went wrong?"},{id:"consumerComplaint",title:"Complaint and resolution attempts",prompt:"What complaint was raised, with whom, and what response/refund/replacement was offered?"}],
+  Employment:[{id:"employmentTerms",title:"Employment terms",prompt:"Summarize role, contract/policy, joining/termination dates, and relevant HR communications."},{id:"employmentRecords",title:"Work and pay records",prompt:"List payslips, attendance, emails, performance records, complaint records, and amounts claimed."}],
+  Constitutional:[{id:"constitutionalAuthority",title:"Authority and decision challenged",prompt:"Identify the public authority, decision/action/omission, and when it occurred."},{id:"constitutionalRepresentation",title:"Representations and responses",prompt:"Were representations, appeals, or complaints submitted? List dates and responses."}],
+  "Cyber / IT":[{id:"cyberTransactions",title:"Digital trail",prompt:"List transaction IDs, platforms, timestamps, URLs, device/account access details, and evidence you still have. Do not paste passwords or OTPs."},{id:"cyberReports",title:"Reporting and account protection",prompt:"Was the incident reported to the bank/platform/cybercrime portal/police? Note report numbers and actions taken."}],
+  "Other / Not sure":[{id:"otherDocuments",title:"Relevant records",prompt:"What paperwork, messages, notices, or official records relate to the issue?"},{id:"otherUrgency",title:"Urgency or immediate concern",prompt:"Is there any urgent deadline, ongoing harm, or immediate action you are concerned about?"}]
+};
+const progressionStorageKey = "nyayaai-case-progression-v1";
+function loadProgressionDraft(){
+  try { return JSON.parse(localStorage.getItem(progressionStorageKey) || "{}"); } catch { return {}; }
+}
+function tasksFromReport(report){
+  const lines = String(report || "").split(/\n/).map(line=>line.trim());
+  const candidates = lines.filter(line=>/^[-*]\s+(?:\[\s*\]|\[x\])?/.test(line) || /^\d+[.)]\s+/.test(line));
+  return candidates.map((line,i)=>({id:`task-${Date.now()}-${i}`,text:line.replace(/^[-*]\s+(?:\[\s*\]|\[x\])?/,"").replace(/^\d+[.)]\s+/,"").trim(),done:false})).filter(t=>t.text.length>5).slice(0,12);
 }
 
 const reportHeadings = [
@@ -92,6 +124,58 @@ function App() {
   const [error,setError] = useState("");
   const [history,setHistory] = useState([]);
   const [mobileNav,setMobileNav] = useState(false);
+  const savedProgress = loadProgressionDraft();
+  const [progressTitle,setProgressTitle] = useState(savedProgress.title || "");
+  const [progressCategory,setProgressCategory] = useState(savedProgress.category || "Criminal");
+  const [progressJurisdiction,setProgressJurisdiction] = useState(savedProgress.jurisdiction || "Karnataka");
+  const [progressFacts,setProgressFacts] = useState(savedProgress.facts || "");
+  const [progressAnswers,setProgressAnswers] = useState(savedProgress.answers || {});
+  const [hearingNotes,setHearingNotes] = useState(savedProgress.hearingNotes || "");
+  const [hearingUpdates,setHearingUpdates] = useState(savedProgress.hearingUpdates || []);
+  const [progressTasks,setProgressTasks] = useState(savedProgress.tasks || []);
+  const [progressReport,setProgressReport] = useState(savedProgress.report || "");
+  const [progressBusy,setProgressBusy] = useState(false);
+  const [progressError,setProgressError] = useState("");
+  const [listening,setListening] = useState(false);
+  const activeQuestionnaire = [...intakeQuestions,...(extraQuestionsByCategory[progressCategory] || [])];
+  const answeredCount = activeQuestionnaire.filter(q=>(progressAnswers[q.id] || "").trim()).length;
+  const questionnairePct = Math.round(answeredCount/activeQuestionnaire.length*100);
+  const progressionFacts = [progressFacts, ...activeQuestionnaire.filter(q=>(progressAnswers[q.id]||"").trim()).map(q=>`${q.title}: ${progressAnswers[q.id]}`)].filter(Boolean).join("\n\n");
+
+  React.useEffect(()=>{
+    const draft={title:progressTitle,category:progressCategory,jurisdiction:progressJurisdiction,facts:progressFacts,answers:progressAnswers,hearingNotes,hearingUpdates,tasks:progressTasks,report:progressReport};
+    try { localStorage.setItem(progressionStorageKey,JSON.stringify(draft)); } catch { /* storage may be unavailable or full */ }
+  },[progressTitle,progressCategory,progressJurisdiction,progressFacts,progressAnswers,hearingNotes,hearingUpdates,progressTasks,progressReport]);
+
+  const runHearingFollowup = async () => {
+    setProgressError("");
+    if (hearingNotes.trim().length<20) { setProgressError("Add at least a short hearing update (20 characters or more) before analysis."); return; }
+    setProgressBusy(true);
+    try {
+      const res=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({taskType:"hearing_followup",provider,mode,caseType:progressCategory,jurisdiction:progressJurisdiction,incidentDate,extraContext,caseTitle:progressTitle,caseFacts:progressionFacts,hearingUpdate:hearingNotes,previousUpdates:hearingUpdates.slice(0,3).map(u=>u.summary||u.notes),facts:`CASE CONTEXT:
+${progressionFacts}
+
+TODAY’S HEARING UPDATE:
+${hearingNotes}`})});
+      const raw=await res.text(); let data; try{data=raw?JSON.parse(raw):{};}catch{throw new Error(`Server returned an unreadable response (HTTP ${res.status}). ${raw.slice(0,180)}`);}
+      if(!res.ok)throw new Error(data.error||`Hearing follow-up failed (HTTP ${res.status}).`);
+      const now=new Date().toISOString();
+      const update={id:`hearing-${Date.now()}`,date:now,notes:hearingNotes,summary:data.answer};
+      setHearingUpdates(prev=>[update,...prev]); setProgressReport(data.answer); setProgressTasks(tasksFromReport(data.answer)); setHearingNotes("");
+    }catch(err){setProgressError(err.message||"Could not analyse the hearing update.");}
+    finally{setProgressBusy(false);}
+  };
+
+  const startDictation = () => {
+    const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!SpeechRecognition){setProgressError("Voice-to-text is not supported in this browser. Try Chrome or type your hearing notes.");return;}
+    setProgressError(""); const recognition=new SpeechRecognition(); recognition.lang="en-IN"; recognition.continuous=true; recognition.interimResults=true;
+    recognition.onresult=(event)=>{let finalText="";for(let i=event.resultIndex;i<event.results.length;i++){if(event.results[i].isFinal)finalText+=event.results[i][0].transcript;}if(finalText)setHearingNotes(prev=>`${prev}${prev?" ":""}${finalText.trim()}`);};
+    recognition.onerror=(event)=>{setListening(false);setProgressError(`Voice input stopped (${event.error}). You can continue by typing.`);};
+    recognition.onend=()=>setListening(false); recognition.start(); setListening(true); window.__nyayaRecognition=recognition;
+  };
+  const stopDictation=()=>{window.__nyayaRecognition?.stop();setListening(false);};
+  const resetProgression=()=>{if(!window.confirm("Clear this case progression draft from this browser? This cannot be undone."))return;setProgressTitle("");setProgressCategory("Criminal");setProgressJurisdiction("Karnataka");setProgressFacts("");setProgressAnswers({});setHearingNotes("");setHearingUpdates([]);setProgressTasks([]);setProgressReport("");try{localStorage.removeItem(progressionStorageKey);}catch{};};
 
   const analyse = async () => {
     setError(""); setAnswer("");
@@ -121,6 +205,7 @@ function App() {
 
   const nav = [
     {id:"workspace",label:"Case workspace",icon:BriefcaseBusiness},
+    {id:"progression",label:"Move case forward",icon:ClipboardCheck},
     {id:"library",label:"Legal library",icon:Library},
     {id:"precedents",label:"Precedent research",icon:Gavel},
     {id:"saved",label:"Research history",icon:History}
@@ -143,6 +228,7 @@ function App() {
 
       {page==="workspace" && <div className="content">
         <section className="welcome-row"><div><div className="eyebrow"><Sparkles size={14}/> YOUR INDIAN LAW RESEARCH DESK</div><h1>Good research.<br/><em>Stronger arguments.</em></h1><p className="welcome-copy">Analyse facts, discover applicable laws and find relevant precedents — all in one focused workspace.</p></div><div className="welcome-art"><div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><div className="art-scale"><Scale size={54}/></div><span className="art-tag tag-top">ACTS & SECTIONS</span><span className="art-tag tag-bottom">CASE PRECEDENTS</span></div></section>
+        <section className="progression-cta" role="button" tabIndex={0} onClick={()=>{if(facts.trim()){setProgressFacts(facts);setProgressCategory(caseType);setProgressJurisdiction(jurisdiction);if(selectedScenario)setProgressTitle(selectedScenario);}setPage("progression");}} onKeyDown={e=>{if(e.key==="Enter"){if(facts.trim()){setProgressFacts(facts);setProgressCategory(caseType);setProgressJurisdiction(jurisdiction);if(selectedScenario)setProgressTitle(selectedScenario);}setPage("progression");}}}><div className="progression-cta-icon"><ClipboardCheck size={23}/></div><div className="progression-cta-copy"><span className="section-kicker">CASE MANAGEMENT</span><h3>Move my case forward</h3><p>Resume your case questions, record today's hearing, and get a next-step plan with a materials checklist.</p></div><span className="progression-cta-go"><ArrowUpRight size={18}/></span></section>
 
         <section className="analysis-card">
           <div className="analysis-head"><div><div className="section-kicker">NEW CASE ANALYSIS <span>01 / 03</span></div><h2>How should we examine this case?</h2><p>Enter the facts once. Choose the legal perspective you want to investigate.</p></div><div className="step-icon"><FileSearch size={22}/></div></div>
@@ -172,7 +258,20 @@ function App() {
         <section className="quick-links"><div className="section-heading"><div><div className="section-kicker">RESEARCH COLLECTION</div><h2>Start with the law</h2></div><button className="text-link" onClick={()=>setPage("library")}>Explore library <ArrowUpRight size={15}/></button></div><div className="law-grid">{laws.slice(0,4).map((l,i)=><button className="law-card" key={l.short} onClick={()=>setPage("library")}><BookCover item={l}/><div className="law-info"><span>{l.type}</span><b>{l.title}</b><small>Open legal source <ExternalLink size={12}/></small></div></button>)}</div></section>
       </div>}
 
-      {page==="library"&&<div className="content subpage"><div className="eyebrow"><Library size={14}/> LEGAL KNOWLEDGE BASE</div><h1>Indian law <em>library.</em></h1><p className="welcome-copy">A starting collection of core Indian statutes. Open official repositories to verify the current text, amendments and commencement details.</p><div className="library-notice"><AlertTriangle size={18}/><span><b>V1 library status:</b> This is a curated launch index, not yet a licensed, exhaustive database of every Indian Act or commentary. Exact book-page references require a specified edition or uploaded copy.</span></div><div className="law-grid library-grid">{laws.map(l=><a className="law-card" href={l.url} target="_blank" rel="noreferrer" key={l.short}><BookCover item={l}/><div className="law-info"><span>{l.type}</span><b>{l.title}</b><small>Official source / repository <ExternalLink size={12}/></small></div></a>)}</div><div className="source-panel"><h3><Globe2 size={18}/> Trusted research starting points</h3><a href="https://www.indiacode.nic.in/" target="_blank" rel="noreferrer">India Code — Central and state legislation <ExternalLink size={14}/></a><a href="https://www.sci.gov.in/" target="_blank" rel="noreferrer">Supreme Court of India — Judgements and orders <ExternalLink size={14}/></a><a href="https://judgments.ecourts.gov.in/" target="_blank" rel="noreferrer">eCourts — Judgement search <ExternalLink size={14}/></a><a href="https://www.livelaw.in/" target="_blank" rel="noreferrer">LiveLaw — Legal news and case developments <ExternalLink size={14}/></a><a href="https://www.barandbench.com/" target="_blank" rel="noreferrer">Bar & Bench — Legal reporting <ExternalLink size={14}/></a></div></div>}
+      {page==="progression"&&<div className="content subpage progression-page">
+  <div className="eyebrow"><ClipboardCheck size={14}/> CASE MANAGEMENT WORKSPACE</div><h1>Move your case <em>forward.</em></h1><p className="welcome-copy">Pick up where you left off. Keep facts, hearing updates, tasks and next-step research together. Your draft is saved in this browser.</p>
+  <div className="progression-toolbar"><div className="saved-indicator"><Save size={15}/> Autosaved locally</div><button className="progress-reset" onClick={resetProgression}><RotateCcw size={14}/> Clear draft</button></div>
+  <div className="progression-case-card"><div className="progression-case-head"><div><span className="section-kicker">CASE PROFILE</span><h2>{progressTitle.trim()||"Untitled case"}</h2><p>Case profile and questionnaire progress</p></div><div className="progress-ring" style={{"--progress":`${questionnairePct}%`}}><b>{questionnairePct}%</b><small>complete</small></div></div>
+    <div className="progression-profile-grid"><label className="field"><span>CASE / MATTER NAME</span><input value={progressTitle} onChange={e=>setProgressTitle(e.target.value)} placeholder="e.g. Property possession matter"/></label><label className="field"><span>CASE CATEGORY</span><select value={progressCategory} onChange={e=>{setProgressCategory(e.target.value);}}>{Object.keys(incidentCatalog).map(c=><option key={c}>{c}</option>)}</select></label><label className="field"><span>JURISDICTION</span><select value={progressJurisdiction} onChange={e=>setProgressJurisdiction(e.target.value)}>{["Karnataka","Maharashtra","Delhi","Tamil Nadu","Telangana","Kerala","Uttar Pradesh","West Bengal","Other / Not sure"].map(x=><option key={x}>{x}</option>)}</select></label></div>
+    <label className="field progression-field"><span>INITIAL CASE SUMMARY <small>OPTIONAL</small></span><textarea value={progressFacts} onChange={e=>setProgressFacts(e.target.value)} rows={3} placeholder="Briefly describe the case to carry into follow-up analysis..."/></label>
+  </div>
+  <section className="progression-section"><div className="progression-section-head"><div><span className="section-kicker">STEP 01 · CONTINUE INTAKE</span><h2>Case questionnaire</h2><p>Only answer what you know. Unanswered items can be completed later.</p></div><div className="progress-mini"><b>{answeredCount}/{activeQuestionnaire.length}</b><span>answered</span></div></div><div className="progress-bar"><span style={{width:`${questionnairePct}%`}}/></div><div className="question-grid">{activeQuestionnaire.map((q,i)=><label className={`question-card ${progressAnswers[q.id]?.trim()?"answered":""}`} key={q.id}><div className="question-card-top"><span className="question-index">{String(i+1).padStart(2,"0")}</span>{progressAnswers[q.id]?.trim()&&<CheckCircle2 size={16} className="question-check"/>}</div><b>{q.title}</b><small>{q.prompt}</small><textarea rows={3} value={progressAnswers[q.id]||""} onChange={e=>setProgressAnswers(prev=>({...prev,[q.id]:e.target.value}))} placeholder="Your answer (optional)"/></label>)}</div></section>
+  <section className="progression-section hearing-section"><div className="progression-section-head"><div><span className="section-kicker">STEP 02 · HEARING UPDATE</span><h2>What happened in court today?</h2><p>Dictate or type what you heard. Review your notes before sending them for AI analysis.</p></div></div><div className="hearing-input-card"><div className="voice-helper"><div className={`voice-icon ${listening?"active":""}`}><Mic size={22}/></div><div><b>{listening?"Listening… speak naturally":"Record a hearing update"}</b><small>Voice dictation uses your browser's speech recognition. Support varies by browser and device.</small></div><button className={`voice-button ${listening?"recording":""}`} onClick={listening?stopDictation:startDictation}>{listening?<><MicOff size={16}/> Stop dictation</>:<><Mic size={16}/> Start voice input</>}</button></div><textarea className="hearing-notes" rows={6} value={hearingNotes} onChange={e=>setHearingNotes(e.target.value)} placeholder="Example: The judge asked the respondent to file objections. Our counsel requested time to review the documents. The next date was given, but I need to confirm the exact date from the order sheet…"/><div className="hearing-actions"><span className="privacy-note"><ShieldCheck size={15}/> Avoid recording other people's private conversations without permission. Confirm transcription before analysis.</span><button className="analyse-button" onClick={runHearingFollowup} disabled={progressBusy}>{progressBusy?<><span className="spinner"/> Analysing update…</>:<>Analyse hearing & recommend next steps <Wand2 size={16}/></>}</button></div>{progressError&&<div className="error-box"><AlertTriangle size={16}/>{progressError}</div>}</div></section>
+  {progressReport&&<section className="progression-section"><div className="progression-section-head"><div><span className="section-kicker">STEP 03 · NEXT-STEP PLAN</span><h2>Recommended actions & materials</h2><p>AI suggestions based on your case notes and hearing update. Verify deadlines and directions against the official order.</p></div></div><article className="markdown-report progression-report"><ReactMarkdown remarkPlugins={[remarkGfm]}>{formatLegalReport(progressReport)}</ReactMarkdown></article>{progressTasks.length>0&&<div className="task-board"><div className="task-board-head"><ListChecks size={18}/><h3>Action checklist</h3><span>{progressTasks.filter(t=>t.done).length}/{progressTasks.length} done</span></div>{progressTasks.map(task=><label key={task.id} className={`task-row ${task.done?"done":""}`}><input type="checkbox" checked={task.done} onChange={e=>setProgressTasks(prev=>prev.map(t=>t.id===task.id?{...t,done:e.target.checked}:t))}/><span>{task.text}</span></label>)}</div>}</section>}
+  {hearingUpdates.length>0&&<section className="progression-section timeline-section"><div className="progression-section-head"><div><span className="section-kicker">CASE MEMORY · LOCAL TO THIS BROWSER</span><h2>Hearing timeline</h2></div></div><div className="timeline-list">{hearingUpdates.map(update=><article className="timeline-item" key={update.id}><div className="timeline-dot"/><div className="timeline-content"><div className="timeline-date"><CalendarDays size={14}/>{new Date(update.date).toLocaleString()}</div><b>Hearing update</b><p>{update.notes}</p><details><summary>View AI next-step analysis</summary><article className="markdown-report"><ReactMarkdown remarkPlugins={[remarkGfm]}>{formatLegalReport(update.summary)}</ReactMarkdown></article></details></div></article>)}</div></section>}
+</div>}
+
+{page==="library"&&<div className="content subpage"><div className="eyebrow"><Library size={14}/> LEGAL KNOWLEDGE BASE</div><h1>Indian law <em>library.</em></h1><p className="welcome-copy">A starting collection of core Indian statutes. Open official repositories to verify the current text, amendments and commencement details.</p><div className="library-notice"><AlertTriangle size={18}/><span><b>V1 library status:</b> This is a curated launch index, not yet a licensed, exhaustive database of every Indian Act or commentary. Exact book-page references require a specified edition or uploaded copy.</span></div><div className="law-grid library-grid">{laws.map(l=><a className="law-card" href={l.url} target="_blank" rel="noreferrer" key={l.short}><BookCover item={l}/><div className="law-info"><span>{l.type}</span><b>{l.title}</b><small>Official source / repository <ExternalLink size={12}/></small></div></a>)}</div><div className="source-panel"><h3><Globe2 size={18}/> Trusted research starting points</h3><a href="https://www.indiacode.nic.in/" target="_blank" rel="noreferrer">India Code — Central and state legislation <ExternalLink size={14}/></a><a href="https://www.sci.gov.in/" target="_blank" rel="noreferrer">Supreme Court of India — Judgements and orders <ExternalLink size={14}/></a><a href="https://judgments.ecourts.gov.in/" target="_blank" rel="noreferrer">eCourts — Judgement search <ExternalLink size={14}/></a><a href="https://www.livelaw.in/" target="_blank" rel="noreferrer">LiveLaw — Legal news and case developments <ExternalLink size={14}/></a><a href="https://www.barandbench.com/" target="_blank" rel="noreferrer">Bar & Bench — Legal reporting <ExternalLink size={14}/></a></div></div>}
 
       {page==="precedents"&&<div className="content subpage"><div className="eyebrow"><Gavel size={14}/> CASE LAW RESEARCH</div><h1>Find the <em>precedent.</em></h1><p className="welcome-copy">Use Case Analysis to identify precedents against your fact pattern. These official and discovery portals are available for independent follow-up.</p><div className="precedent-grid">{[{name:"Supreme Court of India",desc:"Official Supreme Court judgements, orders and cause lists.",url:"https://www.sci.gov.in/"},{name:"eCourts Judgements",desc:"Search judgements across participating Indian courts.",url:"https://judgments.ecourts.gov.in/"},{name:"Indian Kanoon",desc:"Broad legal search and case-law discovery.",url:"https://indiankanoon.org/"},{name:"High Court of Karnataka",desc:"Karnataka High Court website and case information.",url:"https://karnatakajudiciary.kar.nic.in/"}].map(x=><a className="precedent-card" href={x.url} target="_blank" rel="noreferrer"><div className="precedent-icon"><Landmark/></div><b>{x.name}</b><p>{x.desc}</p><span>Visit research portal <ArrowUpRight size={14}/></span></a>)}</div><div className="library-notice"><AlertTriangle size={18}/><span>Always check whether a judgement is still good law, whether it is binding in the relevant court hierarchy, and whether later decisions have distinguished or overruled it.</span></div></div>}
 

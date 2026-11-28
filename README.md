@@ -69,3 +69,17 @@ If the workspace shows `Unexpected token '<'` while parsing JSON, the browser re
 
 ### Gemini API compatibility update
 Gemini requests now use the Google Gemini generateContent API endpoint (`/v1beta/interactions`), compatible with Gemini 3.8 Flash, instead of the legacy `generateContent` endpoint. The backend reads `output_text` and the structured `steps` model-output format.
+
+## Case Progression (new)
+
+The workspace includes a **Move my case forward** area for ongoing case work:
+- A case profile (title, category, jurisdiction, summary).
+- A resumable questionnaire with shared and category-specific prompts; answers autosave in browser local storage.
+- A court-hearing update field with browser speech-to-text dictation where supported (Chrome support varies by device/browser; otherwise type notes).
+- A hearing follow-up AI analysis via the existing `/api/analyze` function, with dedicated prompts for summary, directions/dates, procedural position, next steps, materials, drafting outline, clarifications and verification risks.
+- A locally saved hearing timeline and generated action checklist that can be checked off.
+- From the main workspace, the current case facts/category/jurisdiction can be carried into this progression workspace.
+
+**Storage and privacy:** Progression data is saved only in this browser's local storage. It is not encrypted, not synced across devices, and is not a secure client file system. Avoid unnecessary personal identifiers. Voice input is browser speech recognition dictation, not an audio recording archive; review its transcript before analysis.
+
+**Legal research limitations:** The hearing follow-up can request legal materials and research leads. Provider-specific live retrieval differs; do not assume Groq or Gemini performed live legal web research. Verify dates, court directions, statutory provisions, and citations against official sources before acting.
