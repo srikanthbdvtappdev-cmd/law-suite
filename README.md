@@ -5,8 +5,9 @@ A lawyer-focused Indian legal research assistant starter built with React, Vite 
 ## Features in this V1
 - Defensive and Offensive case analysis modes
 - Case facts, jurisdiction, case category and incident-date inputs
-- Server-side OpenAI Responses API integration
-- Optional web research tool invocation for current legal research
+- Server-side multi-provider AI integration: OpenAI, Groq, Google Gemini, and custom OpenAI-compatible chat-completions endpoints
+- Provider selector in the workspace; provider secrets remain server-side
+- OpenAI Responses API integration with optional web-search tool (web search is not automatically available on the other providers)
 - Structured legal report: legislation, precedents, evidence mapping, strategy, research gaps and sources
 - Starter legal library and links to official/discovery portals
 - Session-only research history
@@ -15,11 +16,24 @@ A lawyer-focused Indian legal research assistant starter built with React, Vite 
 ## Important scope limitations
 This is a working MVP, not an exhaustive Indian legal database or a substitute for a lawyer's independent research. The library is a curated index. Exact statutory text, amendments, judgement paragraph numbers and book page numbers must be verified against primary sources. Book pagination varies by publisher and edition. Do not upload confidential client files until suitable security, retention, access-control and privacy arrangements are implemented.
 
+## Provider configuration
+
+Set provider secrets and model names as Netlify environment variables (or in a local `.env` file for Netlify Dev). **Never use `VITE_` prefixes for API keys.** Choose the provider in the workspace dropdown; the selected provider must have its corresponding server-side key configured.
+
+| Provider | Environment variables | Default model |
+|---|---|---|
+| Groq | `GROQ_API_KEY`, optional `GROQ_MODEL` | `llama-3.3-70b-versatile` |
+| OpenAI | `OPENAI_API_KEY`, optional `OPENAI_MODEL` | `gpt-5-mini` |
+| Google Gemini | `GEMINI_API_KEY`, optional `GEMINI_MODEL` | `gemini-2.5-flash` |
+| Custom OpenAI-compatible | `CUSTOM_API_KEY`, `CUSTOM_BASE_URL`, `CUSTOM_MODEL` | required |
+
+`CUSTOM_BASE_URL` must point to the chat-completions endpoint (for example, a provider's `/v1/chat/completions` URL). The custom provider is configured server-side only; no arbitrary URL is accepted from the browser. The API key is never sent to the browser. OpenAI's integration uses the Responses API and web-search tool; the other integrations use their respective chat/generation endpoint and do not have built-in live web search in this starter.
+
 ## Local development
 1. Install Node.js 20 or newer.
 2. Run `npm install`.
 3. Install Netlify CLI: `npm install -g netlify-cli`.
-4. Set `OPENAI_API_KEY` in your shell or in a local `.env` file (do not commit it).
+4. Copy `.env.example` to `.env` and fill only the provider key(s) you want to use. Do not commit `.env`.
 5. Run `netlify dev`.
 6. Open the local URL shown by Netlify CLI.
 
@@ -31,26 +45,11 @@ The `/api/analyze` endpoint is a Netlify Function. Running only `npm run dev` wi
 3. Build command: `npm run build`
 4. Publish directory: `dist`
 5. Functions directory: `netlify/functions` (already configured in `netlify.toml`).
-6. In **Site configuration → Environment variables**, add:
-   - `OPENAI_API_KEY` = your secret API key
-   - `OPENAI_MODEL` = `gpt-5-mini` (optional)
-7. Trigger a fresh deploy after adding the environment variables.
-
-Never put the API key in `src/`, `VITE_` variables, browser JavaScript, GitHub, or a public ZIP.
+6. In **Site configuration → Environment variables**, add the key(s) for provider(s) you intend to use.
+7. Trigger a fresh deploy after adding environment variables.
 
 ## API behaviour
-`POST /api/analyze` accepts:
-```json
-{
-  "mode": "defensive",
-  "facts": "A sufficiently detailed case narrative...",
-  "jurisdiction": "Karnataka",
-  "incidentDate": "2024-08-01",
-  "caseType": "Criminal",
-  "extraContext": "FIR registered..."
-}
-```
-The server calls `https://api.openai.com/v1/responses`. The function requests web search capability to support source discovery. Web tool availability, model access and API billing depend on the connected OpenAI API project. The function returns the model's research brief as Markdown.
+`POST /api/analyze` accepts the case inputs and a provider name (`openai`, `groq`, `gemini`, or `custom`). The provider name is an allowlist choice; API keys, model defaults, and the custom endpoint are read from server-side environment variables. The response contains the research Markdown, provider, and model.
 
 ## Before production
 - Add user authentication and role-based access.

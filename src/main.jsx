@@ -24,6 +24,7 @@ function BookCover({item}) {
 
 function App() {
   const [mode,setMode] = useState("defensive");
+  const [provider,setProvider] = useState("groq");
   const [page,setPage] = useState("workspace");
   const [facts,setFacts] = useState("");
   const [jurisdiction,setJurisdiction] = useState("Karnataka");
@@ -43,7 +44,7 @@ function App() {
     try {
       const res = await fetch("/api/analyze", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({mode,facts,jurisdiction,incidentDate,caseType,extraContext})
+        body:JSON.stringify({mode,provider,facts,jurisdiction,incidentDate,caseType,extraContext})
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Analysis failed.");
@@ -85,6 +86,7 @@ function App() {
             <button className={`mode-option offence ${mode==="offensive"?"selected":""}`} onClick={()=>setMode("offensive")}><span className="mode-icon"><Swords size={21}/></span><span><b>Offensive analysis</b><small>Complainant / claimant perspective</small></span>{mode==="offensive"&&<CheckCircle2 className="mode-check" size={18}/>}</button>
           </div>
           <div className="form-grid">
+            <label className="field"><span>AI PROVIDER</span><select value={provider} onChange={e=>setProvider(e.target.value)}><option value="groq">Groq (free tier where available)</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="custom">Custom OpenAI-compatible API</option></select><small>API keys are configured securely on the Netlify server, not in this browser.</small></label>
             <label className="field wide"><span>CASE FACTS <i>*</i></span><textarea value={facts} onChange={e=>setFacts(e.target.value)} placeholder="Describe the incident, allegations, sequence of events, parties' roles and available evidence. You may paste a concise FIR or complaint extract (remove unnecessary personal details)." rows={6}/><small>{facts.length.toLocaleString()} / 18,000 characters</small></label>
             <label className="field"><span>JURISDICTION / STATE</span><select value={jurisdiction} onChange={e=>setJurisdiction(e.target.value)}>{["Karnataka","Maharashtra","Delhi","Tamil Nadu","Telangana","Kerala","Uttar Pradesh","West Bengal","Other / Not sure"].map(x=><option>{x}</option>)}</select></label>
             <label className="field"><span>CASE CATEGORY</span><select value={caseType} onChange={e=>setCaseType(e.target.value)}>{["Criminal","Civil","Property","Family","Commercial","Consumer","Employment","Constitutional","Cyber / IT","Other / Not sure"].map(x=><option>{x}</option>)}</select></label>
