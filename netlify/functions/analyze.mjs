@@ -38,7 +38,7 @@ const PROVIDER = (process.env.AI_PROVIDER || "openai").toLowerCase();
 const DEFAULT_MODELS = {
   openai: process.env.OPENAI_MODEL || "gpt-5-mini",
   groq: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
-  gemini: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+  gemini: process.env.GEMINI_MODEL || "gemini-3.8-flash",
   custom: process.env.CUSTOM_MODEL || "",
 };
 

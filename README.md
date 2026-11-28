@@ -24,7 +24,7 @@ Set provider secrets and model names as Netlify environment variables (or in a l
 |---|---|---|
 | Groq | `GROQ_API_KEY`, optional `GROQ_MODEL` | `openai/gpt-oss-120b` |
 | OpenAI | `OPENAI_API_KEY`, optional `OPENAI_MODEL` | `gpt-5-mini` |
-| Google Gemini | `GEMINI_API_KEY`, optional `GEMINI_MODEL` | `gemini-2.5-flash` |
+| Google Gemini | `GEMINI_API_KEY`, optional `GEMINI_MODEL` | `gemini-3.8-flash` |
 | Custom OpenAI-compatible | `CUSTOM_API_KEY`, `CUSTOM_BASE_URL`, `CUSTOM_MODEL` | required |
 
 `CUSTOM_BASE_URL` must point to the chat-completions endpoint (for example, a provider's `/v1/chat/completions` URL). The custom provider is configured server-side only; no arbitrary URL is accepted from the browser. The API key is never sent to the browser. OpenAI's integration uses the Responses API and web-search tool; the other integrations use their respective chat/generation endpoint and do not have built-in live web search in this starter.
