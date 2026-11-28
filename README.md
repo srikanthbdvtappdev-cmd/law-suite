@@ -22,7 +22,7 @@ Set provider secrets and model names as Netlify environment variables (or in a l
 
 | Provider | Environment variables | Default model |
 |---|---|---|
-| Groq | `GROQ_API_KEY`, optional `GROQ_MODEL` | `llama-3.3-70b-versatile` |
+| Groq | `GROQ_API_KEY`, optional `GROQ_MODEL` | `openai/gpt-oss-120b` |
 | OpenAI | `OPENAI_API_KEY`, optional `OPENAI_MODEL` | `gpt-5-mini` |
 | Google Gemini | `GEMINI_API_KEY`, optional `GEMINI_MODEL` | `gemini-2.5-flash` |
 | Custom OpenAI-compatible | `CUSTOM_API_KEY`, `CUSTOM_BASE_URL`, `CUSTOM_MODEL` | required |

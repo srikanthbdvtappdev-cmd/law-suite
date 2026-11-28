@@ -37,7 +37,7 @@ const respond = (body, status = 200) => new Response(JSON.stringify(body), { sta
 const PROVIDER = (process.env.AI_PROVIDER || "openai").toLowerCase();
 const DEFAULT_MODELS = {
   openai: process.env.OPENAI_MODEL || "gpt-5-mini",
-  groq: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+  groq: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
   gemini: process.env.GEMINI_MODEL || "gemini-2.5-flash",
   custom: process.env.CUSTOM_MODEL || "",
 };
