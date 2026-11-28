@@ -68,4 +68,4 @@ If the workspace shows `Unexpected token '<'` while parsing JSON, the browser re
 
 
 ### Gemini API compatibility update
-Gemini requests now use the Google Gemini Interactions API endpoint (`/v1beta/interactions`), compatible with Gemini 3.8 Flash, instead of the legacy `generateContent` endpoint. The backend reads `output_text` and the structured `steps` model-output format.
+Gemini requests now use the Google Gemini generateContent API endpoint (`/v1beta/interactions`), compatible with Gemini 3.8 Flash, instead of the legacy `generateContent` endpoint. The backend reads `output_text` and the structured `steps` model-output format.
