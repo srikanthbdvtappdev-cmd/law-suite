@@ -47,6 +47,15 @@ const reportHeadings = [
 
 function formatLegalReport(raw = "") {
   let text = String(raw).replace(/[\u202f\u00a0]/g, " ").replace(/\r/g, "\n");
+  // Normalize legal section symbols into readable text. Models sometimes emit
+  // doubled symbols (e.g. "IPC §§ 420") or HTML-escaped variants.
+  text = text.replace(/&sect;|&#0*167;|&#x0*a7;/gi, "§");
+  text = text.replace(/§{1,2}\s*([\w]+(?:\([^)]*\))?(?:\s*(?:,|\/|and|&)\s*[\w]+(?:\([^)]*\))?)*)/gi, (match, numbers) => {
+    const isPlural = /(?:,|\/|\band\b|&)/i.test(numbers);
+    return `${isPlural ? "Sections" : "Section"} ${numbers}`;
+  });
+  // Catch any stray section marks that weren't followed by a parsable number.
+  text = text.replace(/§{1,2}/g, "Section");
   // Groq sometimes emits an entire Markdown table as one line, with rows separated by `| |`.
   text = text.split("\n").map(line => {
     if (line.trim().startsWith("|") && line.includes("| |") && !line.includes("\n")) {
