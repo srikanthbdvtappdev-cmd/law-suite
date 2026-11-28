@@ -65,3 +65,7 @@ Categories include Criminal, Civil, Property, Family, Commercial, Consumer, Empl
 
 ## Troubleshooting: HTML instead of JSON (Gemini / API route)
 If the workspace shows `Unexpected token '<'` while parsing JSON, the browser received an HTML page instead of the expected JSON response. The frontend now reads the response as text first and shows a more useful diagnostic. Common causes are a missing/stale Netlify Functions deployment, a function crash, or a request being served by the SPA fallback instead of `/api/analyze`. Redeploy the latest files, confirm the function `netlify/functions/analyze.mjs` is deployed, and inspect Netlify Functions logs. Gemini upstream responses are also parsed defensively, with non-JSON gateway pages surfaced as a diagnostic error.
+
+
+### Gemini API compatibility update
+Gemini requests now use the Google Gemini Interactions API endpoint (`/v1beta/interactions`), compatible with Gemini 3.8 Flash, instead of the legacy `generateContent` endpoint. The backend reads `output_text` and the structured `steps` model-output format.

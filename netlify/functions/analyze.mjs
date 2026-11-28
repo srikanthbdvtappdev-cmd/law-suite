@@ -80,11 +80,18 @@ async function callProvider(provider, config, prompt) {
     return getOutputText(data);
   }
   if (provider === "gemini") {
-    const payload = { systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] }, contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2 } };
-    const upstream = await fetch(config.url, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": config.key }, body: JSON.stringify(payload) });
-    const data = await readUpstreamResponse(upstream, "Gemini");
-    const text = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("\n");
-    if (!text) throw new Error("Gemini responded successfully but returned no text. Check the model, safety filters, and response payload.");
+    // Gemini 3.8 Flash uses Google's Interactions API, not generateContent.
+    const payload = { model: config.model, input: prompt, system_instruction: SYSTEM_PROMPT, store: false };
+    const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": config.key }, body: JSON.stringify(payload) });
+    const data = await readUpstreamResponse(upstream, "Gemini Interactions API");
+    let text = typeof data?.output_text === "string" ? data.output_text : "";
+    if (!text && Array.isArray(data?.steps)) {
+      text = data.steps.filter(step => step?.type === "model_output").flatMap(step => step?.content || []).filter(part => part?.type === "text").map(part => part.text || "").join("\n");
+    }
+    if (!text && Array.isArray(data?.outputs)) {
+      text = data.outputs.flatMap(output => output?.content || []).filter(part => part?.type === "text").map(part => part.text || "").join("\n");
+    }
+    if (!text) throw new Error(`Gemini Interactions API returned no readable text (status: ${data?.status || "unknown"}). Check the selected model and API access.`);
     return text;
   }
   const payload = { model: config.model, messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: prompt } ], temperature: 0.2 };
