@@ -8,7 +8,7 @@ import {
   Scale, ShieldCheck, Swords, Search, BookOpen, Gavel, FileText, Sparkles,
   ArrowUpRight, ChevronRight, Menu, X, Upload, History, Bookmark, Globe2,
   AlertTriangle, CheckCircle2, Library, FileSearch, PanelRight, Plus, ExternalLink,
-  Landmark, Clock3, BriefcaseBusiness, ClipboardCheck, Mic, MicOff, CalendarDays, ListChecks, Wand2, Save, RotateCcw, ChevronDown, Building2, LockKeyhole, Users
+  Landmark, Clock3, BriefcaseBusiness, ClipboardCheck, Mic, MicOff, CalendarDays, ListChecks, Wand2, Save, RotateCcw, ChevronDown, Building2, LockKeyhole, Users, LogOut
 } from "lucide-react";
 import "./styles.css";
 
@@ -156,6 +156,7 @@ function App() {
   const [error,setError] = useState("");
   const [history,setHistory] = useState([]);
   const [mobileNav,setMobileNav] = useState(false);
+  const [workspaceMenuOpen,setWorkspaceMenuOpen] = useState(false);
   const [progressCases,setProgressCases] = useState([]);
   const [progressCaseId,setProgressCaseId] = useState("");
   const [progressLoadedCaseId,setProgressLoadedCaseId] = useState("");
@@ -316,17 +317,17 @@ ${hearingNotes}`})});
   return <div className="app-shell">
     <aside className={`sidebar ${mobileNav?"open":""}`}>
       <div className="brand"><div className="brand-mark"><Scale size={22}/></div><div><b>nyaya<span>ai</span></b><small>LEGAL INTELLIGENCE</small></div><button className="mobile-close" onClick={()=>setMobileNav(false)}><X/></button></div>
-      <div className="workspace-chip"><span className="live-dot"/> LAWYER WORKSPACE <ChevronRight size={14}/></div>
+      <div className="workspace-switcher-wrap"><button type="button" className="workspace-chip workspace-chip-button" title="Return to workspace home" aria-label="Return to workspace home" onClick={()=>{setPage("workspace");setMobileNav(false);setWorkspaceMenuOpen(false);}}><span className="live-dot"/> LAWYER WORKSPACE <ChevronRight size={14}/></button><button type="button" className="workspace-menu-toggle" aria-label="Workspace options" title="Workspace options" onClick={()=>setWorkspaceMenuOpen(v=>!v)}><ChevronRight size={14}/></button>{workspaceMenuOpen&&<div className="workspace-dropdown"><button type="button" onClick={()=>{setPage("workspace");setMobileNav(false);setWorkspaceMenuOpen(false);}}>Go to workspace home</button><span>{orgContext?.name||"Current organization"}</span></div>}</div>
       <div className="nav-label">WORKSPACE</div>
       {nav.map(n=><button key={n.id} className={`nav-item ${page===n.id?"active":""}`} onClick={()=>{setPage(n.id);setMobileNav(false);}}><n.icon size={18}/>{n.label}{n.id==="workspace"&&<span className="nav-pip"/>}</button>)}
       <div className="nav-label library-label">RESEARCH TOOLS</div>
       <button className="nav-item" onClick={()=>setPage("library")}><BookOpen size={18}/>Bare Acts & statutes</button>
       <button className="nav-item" onClick={()=>setPage("precedents")}><Landmark size={18}/>Judgement finder</button>
-      <div className="sidebar-bottom"><div className="secure-card"><div className="secure-icon"><ShieldCheck size={17}/></div><b>Private by design</b><p>Keep client details confidential. Avoid entering unnecessary personal identifiers.</p></div><div className="profile"><div className="avatar">{(authSession.user.email||"U").slice(0,1).toUpperCase()}</div><div><b>{authSession.user.email||"Signed in"}</b><small>{orgContext?.name||"Organization"} · {orgContext?.role||"member"}</small></div><button className="profile-dots" title="Sign out" onClick={()=>supabase.auth.signOut()}>Sign out</button></div></div>
+      <div className="sidebar-bottom"><div className="secure-card"><div className="secure-icon"><ShieldCheck size={17}/></div><b>Private by design</b><p>Keep client details confidential. Avoid entering unnecessary personal identifiers.</p></div><div className="profile"><div className="avatar">{(authSession.user.email||"U").slice(0,1).toUpperCase()}</div><div><b>{authSession.user.email||"Signed in"}</b><small>{orgContext?.name||"Organization"} · {orgContext?.role||"member"}</small></div><button className="logout-button" title="Log out of Nyaya AI" onClick={()=>supabase.auth.signOut()}><LogOut size={15}/> Log out</button></div></div>
     </aside>
 
     <main className="main-area">
-      <header className="topbar"><button className="menu-button" onClick={()=>setMobileNav(true)}><Menu/></button><div className="breadcrumb">Workspace <ChevronRight size={14}/> <b>{nav.find(n=>n.id===page)?.label || "Research"}</b></div><div className="top-actions"><span className="status"><i/> AI RESEARCH READY</span><button className="icon-button" title="Research library" onClick={()=>setPage("library")}><Library size={18}/></button><div className="top-avatar">LA</div></div></header>
+      <header className="topbar"><button className="menu-button" onClick={()=>setMobileNav(true)}><Menu/></button><div className="breadcrumb"><button type="button" className="breadcrumb-home" onClick={()=>setPage("workspace")} title="Return to workspace home">Workspace</button> <ChevronRight size={14}/> <b>{nav.find(n=>n.id===page)?.label || "Research"}</b></div><div className="top-actions"><span className="status"><i/> AI RESEARCH READY</span><button className="icon-button" title="Research library" onClick={()=>setPage("library")}><Library size={18}/></button><button type="button" className="top-avatar top-logout-button" title="Log out" aria-label="Log out of Nyaya AI" onClick={()=>supabase.auth.signOut()}><LogOut size={14}/></button></div></header>
 
       {page==="workspace" && <div className="content">
         <section className="welcome-row"><div><div className="eyebrow"><Sparkles size={14}/> YOUR INDIAN LAW RESEARCH DESK</div><h1>Good research.<br/><em>Stronger arguments.</em></h1><p className="welcome-copy">Analyse facts, discover applicable laws and find relevant precedents — all in one focused workspace.</p></div><div className="welcome-art"><div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><div className="art-scale"><Scale size={54}/></div><span className="art-tag tag-top">ACTS & SECTIONS</span><span className="art-tag tag-bottom">CASE PRECEDENTS</span></div></section>
